@@ -1,0 +1,8 @@
+{
+  "name": "fastify-catalog-api",
+  "version": "1.0.0",
+  "description": "A small Fastify catalog API used by the static analyzer fixture.",
+  "dependencies": {
+    "fastify": "^4.28.0"
+  }
+}
