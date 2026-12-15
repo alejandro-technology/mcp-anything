@@ -17,6 +17,8 @@ import (
 	curationinfra "github.com/alejandro-technology/mcp-anything/internal/curation/infrastructure"
 	discoveryapp "github.com/alejandro-technology/mcp-anything/internal/discovery/application"
 	discoverydomain "github.com/alejandro-technology/mcp-anything/internal/discovery/domain"
+	discoveryframeworks "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks"
+	discoverynestjs "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/nestjs"
 	discoveryhttp "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/http"
 	discoveryopenapi "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/openapi"
 	genapp "github.com/alejandro-technology/mcp-anything/internal/generation/application"
@@ -62,12 +64,13 @@ type cliApp struct {
 func newDefaultApp() *cliApp {
 	fetcher := discoveryhttp.NewHTTPFetcher(nil)
 	parser := discoveryopenapi.NewParser()
+	registry := discoveryframeworks.NewRegistry(discoverynestjs.NewAnalyzer())
 	irRepo := curationinfra.NewFSIRRepository()
 
 	return &cliApp{
 		discoverHTTP: discoveryapp.NewDiscoverHTTPUseCase(fetcher, parser),
 		parseSpec:    discoveryapp.NewParseSpecUseCase(fetcher, parser),
-		analyzeLocal: discoveryapp.NewAnalyzeLocalUseCase(nil), // Fase 2 registra NestJS aquí
+		analyzeLocal: discoveryapp.NewAnalyzeLocalUseCase(registry),
 
 		curateIR: curationapp.NewCurateIRUseCase(),
 		loadIR:   curationapp.NewLoadIRUseCase(irRepo),
@@ -185,7 +188,7 @@ func (a *cliApp) runScan(ctx context.Context, args []string, stdout, stderr io.W
 
 	httpURL := fs.String("http", "", "URL base de una API HTTP para auto-discovery OpenAPI/Swagger")
 	specPath := fs.String("spec", "", "Ruta local o URL directa de una spec OpenAPI/Swagger (JSON o YAML)")
-	localDir := fs.String("local", "", "Directorio local de código fuente (Fase 2: NestJS)")
+	localDir := fs.String("local", "", "Directorio local de código fuente (NestJS)")
 	outFile := fs.String("out", "./mcp-anything.ir.json", "Archivo de salida para el IR canónico")
 	baseURL := fs.String("base-url", "", "Sobrescribe api.baseUrl detectado")
 	nameOverride := fs.String("name", "", "Sobrescribe api.name (normalizado a kebab-case)")
@@ -307,7 +310,7 @@ func (a *cliApp) runGenerate(ctx context.Context, args []string, stdout, stderr 
 
 	httpURL := fs.String("http", "", "URL base de una API HTTP para auto-discovery OpenAPI/Swagger")
 	specPath := fs.String("spec", "", "Ruta local o URL directa de una spec OpenAPI/Swagger (JSON o YAML)")
-	localDir := fs.String("local", "", "Directorio local de código fuente (Fase 2: NestJS)")
+	localDir := fs.String("local", "", "Directorio local de código fuente (NestJS)")
 	fromIR := fs.String("from-ir", "", "Ruta a un mcp-anything.ir.json existente")
 	outDir := fs.String("out", "", "Directorio de salida del proyecto MCP (default: ./<api-name>-mcp)")
 	baseURL := fs.String("base-url", "", "Sobrescribe api.baseUrl detectado")
@@ -769,7 +772,7 @@ func scanUsage(w io.Writer) {
 Flags:
   --http <url>         Auto-discovery OpenAPI/Swagger desde una API en vivo
   --spec <ruta|url>    Especificación OpenAPI 3.x / Swagger 2.0 (JSON o YAML)
-  --local <dir>        Directorio local de código fuente (Fase 2: NestJS)
+  --local <dir>        Directorio local de código fuente (NestJS)
   --out <archivo>      Archivo IR de salida (default: ./mcp-anything.ir.json)
   --base-url <url>     Sobrescribe api.baseUrl detectado
   --name <slug>        Sobrescribe api.name (kebab-case)
@@ -787,7 +790,7 @@ func generateUsage(w io.Writer) {
 Flags:
   --http <url>         Auto-discovery OpenAPI/Swagger desde una API en vivo
   --spec <ruta|url>    Especificación OpenAPI 3.x / Swagger 2.0 (JSON o YAML)
-  --local <dir>        Directorio local de código fuente (Fase 2: NestJS)
+  --local <dir>        Directorio local de código fuente (NestJS)
   --from-ir <archivo>  Genera directamente desde un mcp-anything.ir.json curado
   --out <dir>          Directorio de salida (default: ./<api-name>-mcp)
   --base-url <url>     Sobrescribe api.baseUrl detectado
