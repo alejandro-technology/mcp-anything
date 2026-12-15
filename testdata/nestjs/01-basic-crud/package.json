@@ -1,0 +1,14 @@
+{
+  "name": "basic-crud-api",
+  "version": "1.0.0",
+  "description": "Basic CRUD NestJS API for managing users",
+  "private": true,
+  "scripts": {
+    "build": "nest build",
+    "start": "nest start"
+  },
+  "dependencies": {
+    "@nestjs/common": "^10.0.0",
+    "@nestjs/core": "^10.0.0"
+  }
+}

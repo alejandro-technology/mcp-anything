@@ -1,0 +1,14 @@
+{
+  "name": "edge-cases-api",
+  "version": "0.9.0",
+  "description": "Edge cases fixture for static NestJS analysis",
+  "private": true,
+  "scripts": {
+    "build": "nest build",
+    "start": "nest start"
+  },
+  "dependencies": {
+    "@nestjs/common": "^10.0.0",
+    "@nestjs/core": "^10.0.0"
+  }
+}
