@@ -823,8 +823,23 @@ func (c *resolveCtx) resolveGeneric(file, head string, args []string, fullExpr s
 		}
 		return n
 	case "Record":
-		c.warn(shared.CodeUnsupportedType, file, line, "tipo Record %q no soportado; se degrada a any", fullExpr)
-		return anyNode()
+		if len(args) >= 2 {
+			if keys, ok := parseKeyList(args[0]); ok {
+				val := resolveArg(1)
+				props := make(map[string]*shared.SchemaNode, len(keys))
+				req := make(map[string]bool, len(keys))
+				for _, k := range keys {
+					cp := *val
+					props[k] = &cp
+					req[k] = true
+				}
+				return objectNode(props, req)
+			}
+		}
+		return &shared.SchemaNode{
+			Type:                 shared.TypeObject,
+			AdditionalProperties: shared.Ptr(true),
+		}
 	}
 	sym, ok := c.r.findSymbol(file, head, map[string]bool{})
 	if !ok {

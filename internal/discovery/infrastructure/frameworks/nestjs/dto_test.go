@@ -424,7 +424,7 @@ func TestDTOResolverEdgeCases(t *testing.T) {
 	}
 
 	rawPayload := prop(t, search, "rawPayload")
-	if rawPayload.Type != shared.TypeAny || search.IsRequired("rawPayload") {
+	if rawPayload.Type != shared.TypeObject || rawPayload.AdditionalProperties == nil || !*rawPayload.AdditionalProperties || search.IsRequired("rawPayload") {
 		t.Fatalf("rawPayload = %+v", rawPayload)
 	}
 	assertLocatedWarnings(t, diags)
@@ -543,9 +543,19 @@ func TestDTOResolverTypeConstructs(t *testing.T) {
 				t.Fatalf("unknown = %+v", n)
 			}
 		}},
-		{expr: "Record<string, any>", warn: true, code: shared.CodeUnsupportedType, check: func(t *testing.T, n *shared.SchemaNode) {
-			if n.Type != shared.TypeAny {
-				t.Fatalf("Record = %+v", n)
+		{expr: "Record<string, any>", check: func(t *testing.T, n *shared.SchemaNode) {
+			if n.Type != shared.TypeObject || n.AdditionalProperties == nil || !*n.AdditionalProperties {
+				t.Fatalf("Record<string, any> = %+v", n)
+			}
+		}},
+		{expr: "Record<string, string>", check: func(t *testing.T, n *shared.SchemaNode) {
+			if n.Type != shared.TypeObject || n.AdditionalProperties == nil || !*n.AdditionalProperties {
+				t.Fatalf("Record<string, string> = %+v", n)
+			}
+		}},
+		{expr: "Record<'a' | 'b', number>", check: func(t *testing.T, n *shared.SchemaNode) {
+			if n.Type != shared.TypeObject || len(n.Properties) != 2 || n.Properties["a"].Type != shared.TypeNumber || n.Properties["b"].Type != shared.TypeNumber || len(n.Required) != 2 {
+				t.Fatalf("Record<'a' | 'b', number> = %+v", n)
 			}
 		}},
 		{expr: "Partial<CreateUserDto>", check: func(t *testing.T, n *shared.SchemaNode) {

@@ -7,14 +7,18 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 
 
 export type BodyContentType = 'application/json' | 'multipart/form-data' | 'application/x-www-form-urlencoded';
 
-export type QueryValue = string | number | boolean | null | undefined | ReadonlyArray<string | number | boolean>;
+/**
+ * Valor permitido en parámetros de query: primitivos, arrays, objetos/records o unknown
+ * (p. ej. esquemas `z.unknown()` o `z.record(z.string(), z.unknown())`).
+ */
+export type QueryValue = unknown;
 
 export interface HttpRequest {
   readonly method: HttpMethod;
   /** Ruta ya interpolada y escapada (encodeURIComponent) relativa a API_BASE_URL. */
   readonly path: string;
   readonly query?: Readonly<Record<string, QueryValue>>;
-  readonly headers?: Readonly<Record<string, string | number | boolean | undefined>>;
+  readonly headers?: Readonly<Record<string, unknown>>;
   readonly body?: unknown;
   readonly contentType?: BodyContentType;
   readonly accept?: string;
