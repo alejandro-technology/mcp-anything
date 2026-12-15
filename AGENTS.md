@@ -1,118 +1,73 @@
 # AGENTS.md — `mcp-anything`
 
-Guía operativa para agentes de IA y contribuidores que trabajen en `github.com/alejandro-technology/mcp-anything`.
+Guía operativa para agentes de IA y contribuidores en `github.com/alejandro-technology/mcp-anything`.
 
 ---
 
-## 1. Contexto y Diseño
+## 1. Contexto
 
-- **Repositorio:** `github.com/alejandro-technology/mcp-anything` (Licencia MIT).
-- **Qué construimos:** Una CLI en Go determinista y *Agent-First* que genera servidores MCP en TypeScript estructurados con **Clean Architecture modular** a partir de APIs en vivo (`--http`), specs OpenAPI/Swagger JSON/YAML (`--spec`) o código fuente local (`--local`, empezando por NestJS).
-- **Documentación de diseño (no rehacer la arquitectura):**
-  - `../PLAN.md` — Hoja de ruta por fases y decisiones técnicas cerradas.
-  - `../docs/01-vision-y-alcance.md` — Visión, UX de comandos/flags y alcance v1 vs v2.
-  - `../docs/02-arquitectura.md` — Clean Architecture modular (CLI Go y MCP TS generado) y puertos.
-  - `../docs/03-modelo-de-datos.md` — Contrato IR v1.0 (`mcp-anything.ir.json`), naming y mapeo Zod.
-  - `../docs/04-casos-de-prueba.md` — APIs públicas de prueba, fixtures NestJS y pirámide de tests.
+- **Qué es:** CLI determinista en Go (*Agent-First*, sin API keys de LLM) que genera servidores MCP en TypeScript con Clean Architecture modular desde `--http <url>`, `--spec <file|url>`, `--local <dir>` o `--from-ir <ir.json>`. Comandos: `scan`, `generate`, `sync`, `verify`, `version`.
+- **Estado:** Fases 0–3 completas (v1) según `../PLAN.md` y `README.md`.
+- **Fuentes de diseño (no rehacer la arquitectura):**
+  - `../PLAN.md` — fases y decisiones cerradas.
+  - `../docs/01-vision-y-alcance.md` — UX/flags y alcance v1 vs v2.
+  - `../docs/02-arquitectura.md` — Clean Architecture y puertos.
+  - `../docs/03-modelo-de-datos.md` — contrato IR v1.0 y naming.
+  - `../docs/04-casos-de-prueba.md` — fixtures y pirámide de tests.
+- **Skill oficial:** `skills/mcp-anything/SKILL.md` (mantenerla sincronizada si cambian flags/flujos).
 
----
+## 2. Arquitectura CLI Go (`cmd/`, `internal/`)
 
-## 2. Reglas de Arquitectura y Dependencias
+- Módulos: `internal/{discovery,curation,generation,verification}/{domain,application,infrastructure}` + `internal/shared/domain`.
+- Regla de dependencias: `domain/` solo stdlib e `internal/shared/domain`; `application/` solo puertos de `domain/` y `shared/domain`; `infrastructure/` implementa adaptadores.
+- **Dependencias externas:** solo stdlib + `gopkg.in/yaml.v3`. No añadir más a `go.mod`.
+- **Composition root:** `cmd/mcp-anything/main.go` (`newDefaultApp`, `run`). Ahí se registran adaptadores y se definen los códigos de salida deterministas 0–7 (`exitOK`…`exitVerification`).
+- **`--local` v1:** JS/TS `nestjs`, `express`, `fastify`, `hono`; Go `go-stdlib`, `gin`, `echo`, `fiber`, `chi`. Analizadores en `internal/discovery/infrastructure/frameworks/<fw>/` sobre helpers compartidos `jscommon/` y `gocommon/`.
+- **Orden del registry es crítico** (`newDefaultApp`): `nestjs` antes de `fastify`/`hono`/`express`; `gin`/`echo`/`fiber`/`chi` antes de `stdlib` (fallback `net/http`). Nuevo framework = puerto `FrameworkAnalyzer`, paquete propio, fixture en `testdata/<framework>/` y registro en `main.go`.
+- **IR:** `mcp-anything.ir.json` v1.0 en `internal/shared/domain/{ir,validate,codec}.go`; el codec rechaza campos desconocidos. Los cambios de contrato deben ser retrocompatibles y actualizar `../docs/03-modelo-de-datos.md`.
+- **Curaciones:** `curation/domain/sync.go` preserva descripciones `descriptionSource=curated`, `api.instructions` (`instructionsSource=curated`) y `auth[].envVar`. No editar el TS generado a mano: editar el IR y regenerar.
+- **Filtros:** `--include`/`--exclude` son glob sobre path, group y name; `--exclude` gana sobre `--include`; `--read-only` admite GET/HEAD/OPTIONS.
+- **Exit codes / JSON:** `--json` emite sobres deterministas (`ok`, `command`, `exitCode`, `error`/`warnings`) y los errores llevan diagnósticos tipados (`shared.Diagnostic`). `reorderFlagsFirst` (flags.go) permite flags tras posicionales (`verify ./dir --json`).
 
-### CLI en Go (`cmd/` e `internal/`)
-- **Clean Architecture modular por feature:** `internal/<modulo>/{domain,application,infrastructure}` + `internal/shared/domain`.
-- **Regla estricta de dependencias:**
-  - `domain/` contiene entidades, value objects, errores y puertos (interfaces). **No importa** `application/`, `infrastructure/` ni librerías externas.
-  - `application/` contiene casos de uso y solo depende de puertos de `domain/` y `internal/shared/domain`.
-  - `infrastructure/` implementa los adaptadores concretos (HTTP, OpenAPI/YAML, frameworks `--local`, generador TS, verificador).
-- **Dependencias externas en `go.mod`:** Librería estándar de Go + **`gopkg.in/yaml.v3` como única dependencia externa permitida**. No añadir otros módulos.
-- **Determinismo y Agent-First:** La CLI nunca usa API keys de LLMs. Soporta `--json`, códigos de salida deterministas, y preserva `descriptionSource` / `instructionsSource` en el IR.
-- **Skill oficial:** Vive en `skills/mcp-anything/SKILL.md` dentro de este repositorio.
+## 3. Servidor MCP generado en TypeScript
 
-### Servidor MCP generado en TypeScript
-- **Plantilla de referencia validada:** `testdata/reference/petstore-mini-mcp/`.
-- **Stack:** ESM (`"type": "module"`), Node `>= 20`, TypeScript `strict: true`, `@modelcontextprotocol/sdk`, `zod` y `fetch` nativo (sin `axios` ni `express`).
-- **Clean Architecture modular:** `src/shared/{domain,infrastructure}` + `src/modules/<grupo>/{domain,application,infrastructure}`.
-  - Los casos de uso en `modules/<grupo>/application/` no importan `fetch` ni `@modelcontextprotocol/sdk`.
-- **Transportes:** `stdio` y `Streamable HTTP` (`/mcp` sobre `node:http` nativo, default `--transport both` conmutable con `MCP_TRANSPORT=stdio|http`).
-- **Metadatos e `instructions`:** Siempre pasar `{ name, version, title, description, websiteUrl }` y `{ instructions }` a `new McpServer(...)` con archivo dedicado `src/shared/infrastructure/mcp/instructions.ts`.
-- **Scripts obligatorios en `package.json` generado:**
-  - `"build": "tsc -p tsconfig.json"`
-  - `"typecheck": "tsc -p tsconfig.json --noEmit"`
-  - `"start": "node dist/index.js"`
-  - `"start:http": "MCP_TRANSPORT=http node dist/index.js"`
-  - `"dev": "tsx src/index.ts"`
-  - `"dev:inspect": "npx -y @modelcontextprotocol/inspector npx tsx src/index.ts"`
-- **Sin DOM lib:** `tsconfig.json` usa `lib: ["ES2023"]` y `types: ["node"]` — no usar tipos DOM como `BodyInit` (tipar el body como `string | undefined`).
-- **Cero secretos embebidos:** Toda autenticación se inyecta vía variables de entorno documentadas en `.env.example`.
+- **Plantilla de referencia:** `testdata/reference/petstore-mini-mcp/` (debe seguir compilando y estar alineada con la salida del generador).
+- **Generador:** `internal/generation/infrastructure/typescript/` con plantillas en `templates/` y estáticos en `templates/static/`. Golden files en `internal/generation/infrastructure/typescript/testdata/golden/{both,http,stdio}`.
+- **Stack:** ESM (`"type": "module"`), Node `>= 20`, `NodeNext`, `strict: true` + `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (imports relativos con sufijo `.js`), `@modelcontextprotocol/sdk`, `zod` v4 y `fetch` nativo (sin axios/express).
+- **Sin DOM lib:** `lib: ["ES2023"]`, `types: ["node"]` — no usar tipos DOM como `BodyInit`; tipar bodies como `string | undefined`.
+- **Clean Architecture:** `src/shared/{domain,infrastructure}` + `src/modules/<group>/{domain,application,infrastructure}`. `application/` no importa `fetch` ni `@modelcontextprotocol/sdk`.
+- **Transportes:** `stdio` y Streamable HTTP (`/mcp` sobre `node:http`), `--transport stdio|http|both` (default `both`), runtime vía `MCP_TRANSPORT=stdio|http`; `MCP_PORT=0` elige puerto efímero.
+- **Metadata/instructions:** `server.factory.ts` pasa `{ name, version, title, description, websiteUrl }` e `{ instructions }` a `new McpServer(...)`; `instructions.ts` es dedicado.
+- **Scripts obligatorios en `package.json` generado:** `build` (`tsc -p tsconfig.json`), `typecheck` (`tsc -p tsconfig.json --noEmit`), `start`, `start:http` (`MCP_TRANSPORT=http node dist/index.js`), `dev` (`tsx src/index.ts`), `dev:inspect`.
+- **Secretos:** cero credenciales embebidas; auth solo por `auth[].envVar` (`SCREAMING_SNAKE_CASE`) documentada en `.env.example`; los valores se leen de entorno en runtime.
 
----
-
-## 3. Verificación Local
+## 4. Verificación y Tests
 
 ```bash
-# Go (CLI y módulos)
+# Go: vet + suite completa (incluye E2E offline que compilan/ejecutan el TS generado con Node)
 go vet ./...
 go test -count=1 -race -cover ./...
 go build ./...
 
+# Un test concreto
+go test ./internal/generation/infrastructure/typescript -run TestGolden_Petstore -v
+
+# Regenerar golden files tras cambios intencionales en el generador
+go test ./internal/generation/infrastructure/typescript -run TestGolden -update
+
 # Plantilla TS de referencia
-cd testdata/reference/petstore-mini-mcp
-npm run typecheck
-npm run build
+cd testdata/reference/petstore-mini-mcp && npm install && npm run typecheck && npm run build
+
+# Smoke tests contra APIs públicas reales (tag live, no bloquean CI)
+go test -tags=live ./cmd/mcp-anything -run TestLive_PublicAPIs -v
 ```
 
----
+- Los tests E2E offline requieren `node` en PATH (si falta, muchos hacen `t.Skip`) y `npm` si no hay `node_modules`. Para evitar red, `linkOrInstallNodeModules` reutiliza por symlink `testdata/reference/petstore-mini-mcp/node_modules`; instálalo con `npm install` en la referencia.
+- `internal/verification/infrastructure/handshake_integration_test.go` se salta si faltan `node_modules` **y** `dist/index.js` de la referencia: ejecuta `npm run build` en la plantilla si lo tocas.
+- Fixtures: `testdata/openapi/*` (specs congeladas) y `testdata/{nestjs,express,fastify,hono,go-*}/`; el `--local` se testea offline por fixture + integración E2E.
 
-## 4. Estándar de Commits
+## 5. Commits
 
-Este repositorio sigue **Conventional Commits v1.0** con commits atómicos, claros y verificados.
+Conventional Commits v1.0, atómicos, asunto imperativo en minúsculas ≤72 chars sin punto final. Tipos: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `build`, `ci`, `perf`. Scopes recomendados: `repo`, `ir`, `discovery`, `curation`, `generation`, `verification`, `cli`, `skill`, `reference`, `nestjs` (usar el nombre del framework si aplica).
 
-### Formato
-```text
-<type>(<scope>): <resumen imperativo en minúsculas, máx. 72 caracteres>
-
-<cuerpo opcional: qué cambió y por qué; usar viñetas si agrupa varios puntos>
-
-<footer opcional: Refs: ..., BREAKING CHANGE: ...>
-```
-
-### Tipos permitidos (`type`)
-| Tipo | Cuándo usarlo |
-| :--- | :--- |
-| `feat` | Nueva funcionalidad, módulo, comando o capacidad visible |
-| `fix` | Corrección de un bug |
-| `refactor` | Reestructuración sin cambiar comportamiento externo |
-| `test` | Añadir o mejorar tests y fixtures/snapshots |
-| `docs` | Cambios de documentación (`README.md`, `AGENTS.md`, `skills/`) |
-| `chore` | Mantenimiento del repositorio (`.gitignore`, licencia, tooling) |
-| `build` | Cambios de build o dependencias (`go.mod`, `package.json`) |
-| `ci` | Pipelines de integración continua |
-| `perf` | Mejoras de rendimiento |
-
-### Scopes recomendados (`scope`)
-`repo`, `ir`, `discovery`, `curation`, `generation`, `verification`, `cli`, `skill`, `reference`, `nestjs`.
-
-### Reglas obligatorias
-1. **Imperativo y conciso:** sin punto final en el asunto (`feat(discovery): add swagger ui html spec extractor`).
-2. **Atómicos por unidad lógica:** un commit por módulo, feature o fix completo; no mezclar refactors no relacionados con features.
-3. **Siempre verde antes de commitear:** ejecutar `go vet ./...` y `go test -count=1 -race ./...` (y `npm run typecheck` si se modifica la plantilla TS).
-4. **Cero basura en Git:** nunca commitear credenciales (`.env`), `node_modules/`, `dist/`, binarios compilados ni lockfiles de prueba no solicitados.
-5. **Seguridad de historial:** no usar `git push --force` sobre `main`.
-
-### Ejemplos
-```text
-feat(repo): bootstrap phase 0 layout, IR v1.0 contract, and TS MCP reference
-
-- Initialize Go module with gopkg.in/yaml.v3 and Clean Architecture layout
-- Implement canonical IR v1.0 domain entities, strict codec, and validator
-- Add verified TypeScript MCP reference server (stdio + Streamable HTTP)
-```
-
-```text
-feat(discovery): implement OpenAPI 3.x and Swagger 2.0 JSON/YAML parser
-```
-
-```text
-fix(generation): escape path parameters with encodeURIComponent
-```
+Antes de commitear: `go vet ./...` y `go test -count=1 -race ./...` verdes (y `npm run typecheck` si se toca la plantilla TS). Nunca commitear `.env`, `.codegraph/`, `node_modules/`, `dist/`, binarios, ni lockfiles de la plantilla de referencia (ya ignorados en `.gitignore`). No usar `git push --force` sobre `main`.
