@@ -18,7 +18,15 @@ import (
 	discoveryapp "github.com/alejandro-technology/mcp-anything/internal/discovery/application"
 	discoverydomain "github.com/alejandro-technology/mcp-anything/internal/discovery/domain"
 	discoveryframeworks "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks"
+	discoverychi "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/chi"
+	discoveryecho "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/echo"
+	discoveryexpress "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/express"
+	discoveryfastify "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/fastify"
+	discoveryfiber "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/fiber"
+	discoverygin "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/gin"
+	discoveryhono "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/hono"
 	discoverynestjs "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/nestjs"
+	discoverystdlib "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/stdlib"
 	discoveryhttp "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/http"
 	discoveryopenapi "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/openapi"
 	genapp "github.com/alejandro-technology/mcp-anything/internal/generation/application"
@@ -52,6 +60,7 @@ type cliApp struct {
 	analyzeLocal *discoveryapp.AnalyzeLocalUseCase
 
 	curateIR *curationapp.CurateIRUseCase
+	syncIR   *curationapp.SyncIRUseCase
 	loadIR   *curationapp.LoadIRUseCase
 	saveIR   *curationapp.SaveIRUseCase
 
@@ -64,15 +73,30 @@ type cliApp struct {
 func newDefaultApp() *cliApp {
 	fetcher := discoveryhttp.NewHTTPFetcher(nil)
 	parser := discoveryopenapi.NewParser()
-	registry := discoveryframeworks.NewRegistry(discoverynestjs.NewAnalyzer())
+	// Orden crítico de detección:
+	// - JS/TS: nestjs SIEMPRE antes de fastify, hono y express.
+	// - Go: gin, echo, fiber, chi SIEMPRE antes de stdlib (net/http fallback).
+	registry := discoveryframeworks.NewRegistry(
+		discoverynestjs.NewAnalyzer(),
+		discoveryfastify.NewAnalyzer(),
+		discoveryhono.NewAnalyzer(),
+		discoveryexpress.NewAnalyzer(),
+		discoverygin.NewAnalyzer(),
+		discoveryecho.NewAnalyzer(),
+		discoveryfiber.NewAnalyzer(),
+		discoverychi.NewAnalyzer(),
+		discoverystdlib.NewAnalyzer(),
+	)
 	irRepo := curationinfra.NewFSIRRepository()
+	curateUC := curationapp.NewCurateIRUseCase()
 
 	return &cliApp{
 		discoverHTTP: discoveryapp.NewDiscoverHTTPUseCase(fetcher, parser),
 		parseSpec:    discoveryapp.NewParseSpecUseCase(fetcher, parser),
 		analyzeLocal: discoveryapp.NewAnalyzeLocalUseCase(registry),
 
-		curateIR: curationapp.NewCurateIRUseCase(),
+		curateIR: curateUC,
+		syncIR:   curationapp.NewSyncIRUseCase(curateUC),
 		loadIR:   curationapp.NewLoadIRUseCase(irRepo),
 		saveIR:   curationapp.NewSaveIRUseCase(irRepo),
 
@@ -104,6 +128,8 @@ func run(ctx context.Context, app *cliApp, args []string, stdout, stderr io.Writ
 		return runVersion(args[1:], stdout, stderr)
 	case "scan":
 		return app.runScan(ctx, args[1:], stdout, stderr)
+	case "sync":
+		return app.runSync(ctx, args[1:], stdout, stderr)
 	case "generate":
 		return app.runGenerate(ctx, args[1:], stdout, stderr)
 	case "verify":
@@ -188,7 +214,7 @@ func (a *cliApp) runScan(ctx context.Context, args []string, stdout, stderr io.W
 
 	httpURL := fs.String("http", "", "URL base de una API HTTP para auto-discovery OpenAPI/Swagger")
 	specPath := fs.String("spec", "", "Ruta local o URL directa de una spec OpenAPI/Swagger (JSON o YAML)")
-	localDir := fs.String("local", "", "Directorio local de código fuente (NestJS)")
+	localDir := fs.String("local", "", "Directorio local de código fuente (NestJS, Express, Fastify, Hono, Go)")
 	outFile := fs.String("out", "./mcp-anything.ir.json", "Archivo de salida para el IR canónico")
 	baseURL := fs.String("base-url", "", "Sobrescribe api.baseUrl detectado")
 	nameOverride := fs.String("name", "", "Sobrescribe api.name (normalizado a kebab-case)")
@@ -310,7 +336,7 @@ func (a *cliApp) runGenerate(ctx context.Context, args []string, stdout, stderr 
 
 	httpURL := fs.String("http", "", "URL base de una API HTTP para auto-discovery OpenAPI/Swagger")
 	specPath := fs.String("spec", "", "Ruta local o URL directa de una spec OpenAPI/Swagger (JSON o YAML)")
-	localDir := fs.String("local", "", "Directorio local de código fuente (NestJS)")
+	localDir := fs.String("local", "", "Directorio local de código fuente (NestJS, Express, Fastify, Hono, Go)")
 	fromIR := fs.String("from-ir", "", "Ruta a un mcp-anything.ir.json existente")
 	outDir := fs.String("out", "", "Directorio de salida del proyecto MCP (default: ./<api-name>-mcp)")
 	baseURL := fs.String("base-url", "", "Sobrescribe api.baseUrl detectado")
@@ -577,6 +603,193 @@ func (a *cliApp) runVerify(ctx context.Context, args []string, stdout, stderr io
 }
 
 // ---------------------------------------------------------------------------
+// sync
+// ---------------------------------------------------------------------------
+
+type syncJSON struct {
+	OK             bool                    `json:"ok"`
+	Command        string                  `json:"command"`
+	IRPath         string                  `json:"irPath"`
+	OutDir         string                  `json:"outDir,omitempty"`
+	DryRun         bool                    `json:"dryRun"`
+	Regenerated    bool                    `json:"regenerated"`
+	DiscoveredFrom string                  `json:"discoveredFrom,omitempty"`
+	Source         shared.SourceInfo       `json:"source"`
+	API            apiSummaryJSON          `json:"api"`
+	ToolCount      int                     `json:"toolCount"`
+	Diff           curationdomain.SyncDiff `json:"diff"`
+	Files          []string                `json:"files,omitempty"`
+	Warnings       shared.Diagnostics      `json:"warnings"`
+}
+
+func (a *cliApp) runSync(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+
+	httpURL := fs.String("http", "", "URL base de una API HTTP para auto-discovery OpenAPI/Swagger")
+	specPath := fs.String("spec", "", "Ruta local o URL directa de una spec OpenAPI/Swagger (JSON o YAML)")
+	localDir := fs.String("local", "", "Directorio local de código fuente (NestJS, Express, Fastify, Hono, Go)")
+	irFlag := fs.String("ir", "", "Ruta al archivo mcp-anything.ir.json existente a actualizar")
+	outDir := fs.String("out", "", "Directorio del proyecto MCP a re-generar tras actualizar el IR (opcional)")
+	transport := fs.String("transport", string(gendomain.TransportBoth), "Transporte MCP al re-generar: stdio | http | both")
+	baseURL := fs.String("base-url", "", "Sobrescribe api.baseUrl detectado")
+	nameOverride := fs.String("name", "", "Sobrescribe api.name (normalizado a kebab-case)")
+	readOnly := fs.Bool("read-only", false, "Incluye solo operaciones de lectura (GET/HEAD/OPTIONS)")
+	var includes stringSliceFlag
+	var excludes stringSliceFlag
+	var headers headerFlag
+	fs.Var(&includes, "include", "Patrón glob o lista separada por comas de rutas/tags a incluir")
+	fs.Var(&excludes, "exclude", "Patrón glob o lista separada por comas de rutas/tags a excluir")
+	fs.Var(&headers, "header", `Header HTTP adicional "Nombre: Valor" (repetible)`)
+	dryRun := fs.Bool("dry-run", false, "Calcula y muestra el diff sin modificar archivos en disco")
+	jsonOut := fs.Bool("json", false, "Emite salida estructurada JSON en stdout")
+
+	reordered := reorderFlagsFirst(args, map[string]bool{
+		"http": true, "spec": true, "local": true, "ir": true, "out": true,
+		"transport": true, "base-url": true, "name": true, "include": true, "exclude": true, "header": true,
+	})
+	if err := fs.Parse(reordered); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			syncUsage(stdout)
+			return exitOK
+		}
+		e := shared.WrapErr(shared.KindInvalidInput, "cli.sync", err, "flags inválidos")
+		writeError("sync", e, *jsonOut, stdout, stderr)
+		return exitCodeFor(e)
+	}
+	if fs.NArg() > 0 {
+		e := shared.NewErr(shared.KindInvalidInput, "cli.sync", "argumentos posicionales inesperados: %s", strings.Join(fs.Args(), " "))
+		writeError("sync", e, *jsonOut, stdout, stderr)
+		return exitCodeFor(e)
+	}
+
+	mode := gendomain.TransportMode(strings.ToLower(strings.TrimSpace(*transport)))
+	if !mode.Valid() {
+		e := shared.NewErr(shared.KindInvalidInput, "cli.sync", "transporte %q inválido (valores: stdio | http | both)", *transport)
+		writeError("sync", e, *jsonOut, stdout, stderr)
+		return exitCodeFor(e)
+	}
+
+	irPath := strings.TrimSpace(*irFlag)
+	targetOut := strings.TrimSpace(*outDir)
+	if irPath == "" && targetOut != "" {
+		irPath = filepath.Join(targetOut, "mcp-anything.ir.json")
+	}
+	if irPath == "" {
+		e := shared.NewErr(shared.KindInvalidInput, "cli.sync", "indica el IR existente con --ir <mcp-anything.ir.json>")
+		writeError("sync", e, *jsonOut, stdout, stderr)
+		return exitCodeFor(e)
+	}
+
+	existingIR, loadDiags, err := a.loadIR.Execute(ctx, irPath)
+	if err != nil {
+		writeError("sync", err, *jsonOut, stdout, stderr)
+		return exitCodeFor(err)
+	}
+
+	discovered, err := a.discoverSource(ctx, "cli.sync", *httpURL, *specPath, *localDir, *baseURL, headers)
+	if err != nil {
+		writeError("sync", err, *jsonOut, stdout, stderr)
+		return exitCodeFor(err)
+	}
+
+	filterOpts := curationdomain.FilterOptions{
+		ReadOnly:        *readOnly,
+		Include:         curationdomain.ParsePatternList(includes),
+		Exclude:         curationdomain.ParsePatternList(excludes),
+		BaseURLOverride: *baseURL,
+		NameOverride:    *nameOverride,
+	}
+	syncUC := a.syncIR
+	if syncUC == nil {
+		syncUC = curationapp.NewSyncIRUseCase(a.curateIR)
+	}
+	syncRes, err := syncUC.Execute(ctx, existingIR, discovered.IR, filterOpts)
+	if err != nil {
+		writeError("sync", err, *jsonOut, stdout, stderr)
+		return exitCodeFor(err)
+	}
+
+	var saveDiags shared.Diagnostics
+	var genFiles []string
+	regenerated := false
+
+	if !*dryRun {
+		saveDiags, err = a.saveIR.Execute(ctx, irPath, syncRes.IR)
+		if err != nil {
+			writeError("sync", err, *jsonOut, stdout, stderr)
+			return exitCodeFor(err)
+		}
+		if targetOut != "" {
+			genOpts := gendomain.GenerateOptions{
+				OutDir:    targetOut,
+				Transport: mode,
+				SaveIR:    true,
+				Overwrite: true,
+			}
+			genUC := genapp.NewGenerateProjectUseCase(a.generator, a.newWriter(true))
+			genRes, err := genUC.Execute(ctx, syncRes.IR, genOpts)
+			if err != nil {
+				writeError("sync", err, *jsonOut, stdout, stderr)
+				return exitCodeFor(err)
+			}
+			genFiles = nonNilStrings(genRes.Files)
+			regenerated = true
+		}
+	}
+
+	allWarnings := mergeWarnings(syncRes.IR.Warnings, loadDiags, syncRes.Diagnostics, saveDiags)
+
+	if *jsonOut {
+		writeJSON(stdout, syncJSON{
+			OK:             true,
+			Command:        "sync",
+			IRPath:         irPath,
+			OutDir:         targetOut,
+			DryRun:         *dryRun,
+			Regenerated:    regenerated,
+			DiscoveredFrom: discovered.DiscoveredFrom,
+			Source:         syncRes.IR.Source,
+			API: apiSummaryJSON{
+				Name:               syncRes.IR.API.Name,
+				Title:              syncRes.IR.API.Title,
+				Version:            syncRes.IR.API.Version,
+				BaseURL:            syncRes.IR.API.BaseURL,
+				InstructionsSource: syncRes.IR.API.InstructionsSource,
+			},
+			ToolCount: len(syncRes.IR.Tools),
+			Diff:      syncRes.Diff,
+			Files:     genFiles,
+			Warnings:  allWarnings,
+		})
+		return exitOK
+	}
+
+	if *dryRun {
+		fmt.Fprintf(stdout, "Sync (dry-run) contra %s — sin cambios escritos en disco\n", irPath)
+	} else {
+		fmt.Fprintf(stdout, "IR sincronizado en %s\n", irPath)
+	}
+	fmt.Fprintf(stdout, "  Added (%d):    %s\n", len(syncRes.Diff.Added), formatDiffList(syncRes.Diff.Added))
+	fmt.Fprintf(stdout, "  Updated (%d):  %s\n", len(syncRes.Diff.Updated), formatDiffList(syncRes.Diff.Updated))
+	fmt.Fprintf(stdout, "  Removed (%d):  %s\n", len(syncRes.Diff.Removed), formatDiffList(syncRes.Diff.Removed))
+	fmt.Fprintf(stdout, "  Curated (%d):  %s (instructions preserved: %v)\n",
+		len(syncRes.Diff.PreservedCurated), formatDiffList(syncRes.Diff.PreservedCurated), syncRes.Diff.PreservedInstructions)
+	if regenerated {
+		fmt.Fprintf(stdout, "  Proyecto MCP re-generado en %s (%d archivos)\n", targetOut, len(genFiles))
+	}
+	printWarnings(stderr, allWarnings)
+	return exitOK
+}
+
+func formatDiffList(items []string) string {
+	if len(items) == 0 {
+		return "(ninguna)"
+	}
+	return strings.Join(items, ", ")
+}
+
+// ---------------------------------------------------------------------------
 // Helpers compartidos
 // ---------------------------------------------------------------------------
 
@@ -759,6 +972,7 @@ func usage(w io.Writer) {
 Comandos:
   generate   Genera un servidor MCP TypeScript con Clean Architecture modular
   scan       Escanea una fuente y guarda el IR canónico (mcp-anything.ir.json)
+  sync       Actualiza un IR existente preservando curaciones (y opcionalmente re-genera)
   verify     Verifica un proyecto MCP generado (tsc --noEmit + handshake stdio/HTTP)
   version    Muestra la versión de la CLI y del IR
 
@@ -772,7 +986,7 @@ func scanUsage(w io.Writer) {
 Flags:
   --http <url>         Auto-discovery OpenAPI/Swagger desde una API en vivo
   --spec <ruta|url>    Especificación OpenAPI 3.x / Swagger 2.0 (JSON o YAML)
-  --local <dir>        Directorio local de código fuente (NestJS)
+  --local <dir>        Directorio local de código fuente (NestJS, Express, Fastify, Hono, Go)
   --out <archivo>      Archivo IR de salida (default: ./mcp-anything.ir.json)
   --base-url <url>     Sobrescribe api.baseUrl detectado
   --name <slug>        Sobrescribe api.name (kebab-case)
@@ -790,7 +1004,7 @@ func generateUsage(w io.Writer) {
 Flags:
   --http <url>         Auto-discovery OpenAPI/Swagger desde una API en vivo
   --spec <ruta|url>    Especificación OpenAPI 3.x / Swagger 2.0 (JSON o YAML)
-  --local <dir>        Directorio local de código fuente (NestJS)
+  --local <dir>        Directorio local de código fuente (NestJS, Express, Fastify, Hono, Go)
   --from-ir <archivo>  Genera directamente desde un mcp-anything.ir.json curado
   --out <dir>          Directorio de salida (default: ./<api-name>-mcp)
   --base-url <url>     Sobrescribe api.baseUrl detectado
@@ -814,6 +1028,27 @@ Flags:
   --transport <modo>   Transportes a probar: stdio | http | both (default: autodetectar)
   --timeout <duración> Timeout global de verificación (p. ej. 2m)
   --base-url <url>     API_BASE_URL inyectado durante el handshake
+  --json               Emite salida estructurada JSON en stdout
+`)
+}
+
+func syncUsage(w io.Writer) {
+	fmt.Fprint(w, `Uso: mcp-anything sync (--http <url> | --spec <archivo|url> | --local <dir>) --ir <mcp-anything.ir.json> [flags]
+
+Flags:
+  --http <url>         Auto-discovery OpenAPI/Swagger desde una API en vivo
+  --spec <ruta|url>    Especificación OpenAPI 3.x / Swagger 2.0 (JSON o YAML)
+  --local <dir>        Directorio local de código fuente (NestJS, Express, Fastify, Hono, Go)
+  --ir <archivo>       Archivo IR existente a sincronizar (preserva descripciones/instructions curadas)
+  --out <dir>          Directorio MCP a re-generar tras actualizar el IR (opcional)
+  --transport <modo>   Transporte MCP al re-generar: stdio | http | both (default: both)
+  --base-url <url>     Sobrescribe api.baseUrl detectado
+  --name <slug>        Sobrescribe api.name (kebab-case)
+  --read-only          Incluye solo operaciones de lectura (GET/HEAD/OPTIONS)
+  --include <patrón>   Filtra rutas o tags a incluir (glob o lista por comas)
+  --exclude <patrón>   Excluye rutas o tags (glob o lista por comas)
+  --header "K: V"      Header HTTP adicional durante --http / --spec remoto
+  --dry-run            Calcula y reporta el diff sin escribir en disco
   --json               Emite salida estructurada JSON en stdout
 `)
 }
