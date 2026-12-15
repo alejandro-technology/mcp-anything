@@ -99,19 +99,20 @@ const (
 	SourceHTTPOpenAPI SourceType = "http-openapi"
 	SourceFileOpenAPI SourceType = "file-openapi"
 	SourceLocalNestJS SourceType = "local-nestjs"
+	SourceLocal       SourceType = "local"
 )
 
 // Valid indica si el tipo de fuente es conocido.
 func (s SourceType) Valid() bool {
 	switch s {
-	case SourceHTTPOpenAPI, SourceFileOpenAPI, SourceLocalNestJS:
+	case SourceHTTPOpenAPI, SourceFileOpenAPI, SourceLocalNestJS, SourceLocal:
 		return true
 	}
 	return false
 }
 
 // IsLocal indica si la fuente es análisis estático de código.
-func (s SourceType) IsLocal() bool { return s == SourceLocalNestJS }
+func (s SourceType) IsLocal() bool { return s == SourceLocalNestJS || s == SourceLocal }
 
 // SpecFormat identifica el formato del contrato de origen.
 type SpecFormat string
@@ -121,12 +122,23 @@ const (
 	SpecOpenAPI31 SpecFormat = "openapi-3.1"
 	SpecSwagger20 SpecFormat = "swagger-2.0"
 	SpecNestJSAST SpecFormat = "nestjs-ast"
+	SpecTSAST     SpecFormat = "ts-ast"
+	SpecGoAST     SpecFormat = "go-ast"
 )
 
 // Valid indica si el formato es conocido.
 func (f SpecFormat) Valid() bool {
 	switch f {
-	case SpecOpenAPI30, SpecOpenAPI31, SpecSwagger20, SpecNestJSAST:
+	case SpecOpenAPI30, SpecOpenAPI31, SpecSwagger20, SpecNestJSAST, SpecTSAST, SpecGoAST:
+		return true
+	}
+	return false
+}
+
+// IsAST indica si el formato proviene de análisis estático de código fuente local.
+func (f SpecFormat) IsAST() bool {
+	switch f {
+	case SpecNestJSAST, SpecTSAST, SpecGoAST:
 		return true
 	}
 	return false
@@ -137,7 +149,7 @@ type SourceInfo struct {
 	Type       SourceType `json:"type"`
 	Location   string     `json:"location"`
 	SpecFormat SpecFormat `json:"specFormat"`
-	// Framework se rellena en fuentes locales ("nestjs"; futuro: "django", "dotnet"...).
+	// Framework se rellena en fuentes locales ("nestjs", "express", "fastify", "hono", "go-stdlib", "gin", "echo", "fiber", "chi", ...).
 	Framework string `json:"framework,omitempty"`
 }
 

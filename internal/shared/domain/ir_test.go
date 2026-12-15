@@ -357,11 +357,19 @@ func TestValidate_Rules(t *testing.T) {
 		{"specFormat desconocido", func(ir *IR) { ir.Source.SpecFormat = "raml" }, SeverityError, CodeInvalidValue, "/source/specFormat"},
 		{"framework no slug", func(ir *IR) { ir.Source.Framework = "Nest JS" }, SeverityError, CodeInvalidFormat, "/source/framework"},
 		{"openapi con nestjs-ast", func(ir *IR) { ir.Source.SpecFormat = SpecNestJSAST }, SeverityError, CodeInvalidValue, "/source/specFormat"},
+		{"openapi con ts-ast", func(ir *IR) { ir.Source.SpecFormat = SpecTSAST }, SeverityError, CodeInvalidValue, "/source/specFormat"},
+		{"openapi con go-ast", func(ir *IR) { ir.Source.SpecFormat = SpecGoAST }, SeverityError, CodeInvalidValue, "/source/specFormat"},
 		{"local-nestjs sin framework", func(ir *IR) {
 			ir.Source = SourceInfo{Type: SourceLocalNestJS, Location: ".", SpecFormat: SpecNestJSAST}
 		}, SeverityError, CodeInvalidValue, "/source/framework"},
 		{"local-nestjs con openapi", func(ir *IR) {
 			ir.Source = SourceInfo{Type: SourceLocalNestJS, Location: ".", SpecFormat: SpecOpenAPI30, Framework: "nestjs"}
+		}, SeverityError, CodeInvalidValue, "/source/specFormat"},
+		{"local sin framework", func(ir *IR) {
+			ir.Source = SourceInfo{Type: SourceLocal, Location: ".", SpecFormat: SpecTSAST}
+		}, SeverityError, CodeRequired, "/source/framework"},
+		{"local con openapi", func(ir *IR) {
+			ir.Source = SourceInfo{Type: SourceLocal, Location: ".", SpecFormat: SpecOpenAPI31, Framework: "express"}
 		}, SeverityError, CodeInvalidValue, "/source/specFormat"},
 		// api
 		{"api.name no kebab", func(ir *IR) { ir.API.Name = "Users_API" }, SeverityError, CodeInvalidFormat, "/api/name"},
@@ -569,11 +577,15 @@ func TestEnumsValid(t *testing.T) {
 	if !MethodGet.IsSafe() || !MethodHead.IsSafe() || !MethodOptions.IsSafe() || MethodPost.IsSafe() || MethodDelete.IsSafe() {
 		t.Error("IsSafe incorrecto")
 	}
-	if !SourceLocalNestJS.IsLocal() || SourceHTTPOpenAPI.IsLocal() {
+	if !SourceLocalNestJS.IsLocal() || !SourceLocal.IsLocal() || SourceHTTPOpenAPI.IsLocal() || SourceFileOpenAPI.IsLocal() {
 		t.Error("IsLocal incorrecto")
 	}
+	if !SpecNestJSAST.IsAST() || !SpecTSAST.IsAST() || !SpecGoAST.IsAST() || SpecOpenAPI30.IsAST() {
+		t.Error("IsAST incorrecto")
+	}
 	for _, ok := range []bool{
-		SpecSwagger20.Valid(), AuthBasic.Valid(), AuthInHeader.Valid(), DescriptionCurated.Valid(),
+		SpecSwagger20.Valid(), SpecTSAST.Valid(), SpecGoAST.Valid(), SourceLocal.Valid(),
+		AuthBasic.Valid(), AuthInHeader.Valid(), DescriptionCurated.Valid(),
 		ParamInHeader.Valid(), TypeAny.Valid(), SeverityInfo.Valid(), InstructionsCurated.Valid(),
 	} {
 		if !ok {
@@ -601,5 +613,52 @@ func TestToolNamePattern_DocExamples(t *testing.T) {
 		if ToolNamePattern.MatchString(n) {
 			t.Errorf("%q debería ser inválido", n)
 		}
+	}
+}
+
+func TestValidate_MultiFrameworkLocalSources(t *testing.T) {
+	cases := []struct {
+		sourceType SourceType
+		specFormat SpecFormat
+		framework  string
+	}{
+		{SourceLocalNestJS, SpecNestJSAST, "nestjs"},
+		{SourceLocal, SpecTSAST, "express"},
+		{SourceLocal, SpecTSAST, "fastify"},
+		{SourceLocal, SpecTSAST, "hono"},
+		{SourceLocal, SpecGoAST, "go-stdlib"},
+		{SourceLocal, SpecGoAST, "gin"},
+		{SourceLocal, SpecGoAST, "echo"},
+		{SourceLocal, SpecGoAST, "fiber"},
+		{SourceLocal, SpecGoAST, "chi"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.framework, func(t *testing.T) {
+			ir := validIR()
+			ir.Source = SourceInfo{
+				Type:       tc.sourceType,
+				Location:   "./examples/" + tc.framework,
+				SpecFormat: tc.specFormat,
+				Framework:  tc.framework,
+			}
+			diags, err := ir.Validate()
+			if err != nil {
+				t.Fatalf("expected valid IR for %+v, got err=%v diags=%v", tc, err, diags)
+			}
+			if len(diags) != 0 {
+				t.Fatalf("expected 0 diagnostics for %s, got %v", tc.framework, diags)
+			}
+			raw, _, err := Marshal(ir)
+			if err != nil {
+				t.Fatalf("Marshal(%s): %v", tc.framework, err)
+			}
+			rt, _, err := Unmarshal(raw)
+			if err != nil {
+				t.Fatalf("Unmarshal(%s): %v", tc.framework, err)
+			}
+			if rt.Source != ir.Source {
+				t.Fatalf("round-trip source mismatch: got %+v, want %+v", rt.Source, ir.Source)
+			}
+		})
 	}
 }
