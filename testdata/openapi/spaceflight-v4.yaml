@@ -1,0 +1,395 @@
+openapi: 3.0.0
+info:
+  title: Spaceflight News API
+  version: "4.0"
+  description: |
+    Public API of spaceflight-related news articles, blogs and reports.
+    Write endpoints require an API key header.
+      List endpoints are paginated with `page` and `limit` query parameters.
+  contact:
+    name: Spaceflight News
+    url: https://api.spaceflightnewsapi.net
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: https://api.spaceflightnewsapi.net/v4
+  - url: http://api.local.test:8000/v4
+tags:
+  - name: articles
+    description: News articles scraped from spaceflight sources.
+  - name: blogs
+  - name: reports
+security:
+  - ApiKeyHeader: []
+paths:
+  /articles/:
+    get:
+      tags: [articles]
+      summary: List articles
+      description: |-
+        Returns a paginated list of articles ordered by published date
+        (newest first).
+      operationId: articles_list
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: search
+          in: query
+          description: Free-text search over title and summary.
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+        - name: published_after
+          in: query
+          description: ISO-8601 datetime lower bound.
+          schema:
+            type: string
+            format: date-time
+        - name: category
+          in: query
+          description: Filter by one or more categories.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+              enum:
+                - launch
+                - mission
+                - research
+                - opinion
+      responses:
+        '200':
+          description: Paginated collection of articles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlePage'
+    post:
+      tags: [articles]
+      summary: Create an article
+      operationId: articles_create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticleWrite'
+      responses:
+        '201':
+          description: Article created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Article'
+        '400':
+          description: Validation error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+  /articles/{id}/:
+    parameters:
+      - $ref: '#/components/parameters/UuidParam'
+    get:
+      tags: [articles]
+      summary: Get an article
+      operationId: articles_read
+      responses:
+        '200':
+          description: Single article.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Article'
+        '404':
+          description: Not found.
+    patch:
+      tags: [articles]
+      summary: Partially update an article
+      operationId: articles_partial_update
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArticleWrite'
+      responses:
+        '200':
+          description: Updated article.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Article'
+    delete:
+      tags: [articles]
+      summary: Delete an article
+      operationId: articles_delete
+      responses:
+        '204':
+          description: Article deleted.
+  /blogs/:
+    get:
+      tags: [blogs]
+      summary: List blogs
+      operationId: blogs_list
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - name: ordering
+          in: query
+          description: Sort by field; prefix with `-` for descending.
+          schema:
+            type: string
+            enum: [published_at, -published_at, title, -title]
+      responses:
+        '200':
+          description: Paginated blogs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlogPage'
+  /blogs/{id}/:
+    get:
+      tags: [blogs]
+      summary: Get a blog post
+      operationId: blogs_read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Single blog post.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Blog'
+  /reports/:
+    get:
+      tags: [reports]
+      summary: List reports
+      description: |
+        Reports aggregate several articles.
+        This endpoint is rate limited to 60 requests per minute.
+      operationId: reports_list
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+      responses:
+        '200':
+          description: Paginated reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPage'
+      security: []
+  /reports/{account_number}/:
+    get:
+      tags: [reports]
+      summary: Get a report by account number
+      description: |-
+        The account number is not declared in `parameters` on purpose:
+        discovery must synthesize the path binding.
+      operationId: reports_read
+      responses:
+        '200':
+          description: Single report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+components:
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      description: 1-based page number.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        default: 1
+    LimitParam:
+      name: limit
+      in: query
+      description: Page size (max 100).
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+    UuidParam:
+      name: id
+      in: path
+      required: true
+      description: UUID of the article.
+      schema:
+        type: string
+        format: uuid
+  securitySchemes:
+    ApiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+    OAuth:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://api.spaceflightnewsapi.net/v4/token
+          scopes:
+            read: Read access
+  schemas:
+    ArticleSummary:
+      type: object
+      required: [title, url]
+      properties:
+        title:
+          type: string
+          maxLength: 280
+        url:
+          type: string
+          format: uri
+        summary:
+          type: string
+          nullable: true
+    Article:
+      allOf:
+        - $ref: '#/components/schemas/ArticleSummary'
+        - type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+              readOnly: true
+            featured:
+              type: boolean
+              default: false
+            image_url:
+              type: string
+              format: uri
+              nullable: true
+            news_site:
+              $ref: '#/components/schemas/NewsSite'
+            published_at:
+              type: string
+              format: date-time
+            hits:
+              type: integer
+              format: int32
+              minimum: 0
+            reactions:
+              type: array
+              items:
+                $ref: '#/components/schemas/Reaction'
+    ArticleWrite:
+      type: object
+      required: [title, url]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 280
+        url:
+          type: string
+          format: uri
+        summary:
+          type: string
+          nullable: true
+        featured:
+          type: boolean
+        category:
+          oneOf:
+            - type: string
+              enum: [launch, mission, research, opinion]
+            - type: 'null'
+    NewsSite:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        domain:
+          type: string
+    Reaction:
+      type: object
+      properties:
+        emoji:
+          type: string
+        count:
+          type: integer
+          format: int32
+    Blog:
+      allOf:
+        - $ref: '#/components/schemas/ArticleSummary'
+        - type: object
+          properties:
+            id:
+              type: integer
+              format: int64
+            excerpt:
+              type: string
+              nullable: true
+    Report:
+      type: object
+      properties:
+        account_number:
+          type: integer
+          format: int32
+        kind:
+          type: string
+          enum: [1, 2, 3]
+        payload:
+          type: object
+          additionalProperties: true
+    PageMeta:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int32
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+    ArticlePage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          properties:
+            results:
+              type: array
+              items:
+                $ref: '#/components/schemas/Article'
+    BlogPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          properties:
+            results:
+              type: array
+              items:
+                $ref: '#/components/schemas/Blog'
+    ReportPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          properties:
+            results:
+              type: array
+              items:
+                $ref: '#/components/schemas/Report'
+    ValidationError:
+      type: object
+      properties:
+        detail:
+          type: string
+        code:
+          type: string
