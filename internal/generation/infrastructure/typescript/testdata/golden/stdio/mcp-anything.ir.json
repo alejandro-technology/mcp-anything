@@ -1,0 +1,258 @@
+{
+  "irVersion": "1.0",
+  "generatedAt": "2026-12-15T12:00:00Z",
+  "source": {
+    "type": "http-openapi",
+    "location": "https://petstore3.swagger.io/api/v3/openapi.json",
+    "specFormat": "openapi-3.0"
+  },
+  "api": {
+    "name": "petstore-mini-mcp",
+    "title": "Petstore Mini MCP",
+    "version": "1.0.0",
+    "baseUrl": "https://petstore3.swagger.io/api/v3",
+    "description": "MCP server de referencia sobre un subconjunto de Swagger Petstore v3.",
+    "websiteUrl": "https://swagger.io",
+    "instructions": "Este servidor expone un subconjunto de Swagger Petstore v3 agrupado en 2 módulos: pet (find_pets_by_status, get_pet_by_id, add_pet, delete_pet) y store (get_inventory).\nBusca primero con find_pets_by_status para obtener IDs reales antes de consultar o eliminar una mascota.\nget_inventory requiere la variable de entorno PETSTORE_API_KEY.\nPide confirmación al usuario antes de ejecutar tools destructivas (delete_pet).",
+    "instructionsSource": "synthesized"
+  },
+  "auth": [
+    {
+      "id": "api_key",
+      "type": "apiKey",
+      "in": "header",
+      "paramName": "api_key",
+      "envVar": "PETSTORE_API_KEY"
+    }
+  ],
+  "tools": [
+    {
+      "name": "find_pets_by_status",
+      "group": "pet",
+      "summary": "Finds Pets by status.",
+      "description": "GET /pet/findByStatus — Finds Pets by status. Multiple status values can be provided with comma separated strings.",
+      "descriptionSource": "spec",
+      "http": {
+        "method": "GET",
+        "path": "/pet/findByStatus",
+        "contentType": "",
+        "accept": "application/json"
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Status values that need to be considered for filter",
+            "enum": [
+              "available",
+              "pending",
+              "sold"
+            ],
+            "default": "available"
+          }
+        }
+      },
+      "paramBindings": [
+        {
+          "argName": "status",
+          "in": "query",
+          "wireName": "status"
+        }
+      ],
+      "authIds": [],
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "deprecated": false
+    },
+    {
+      "name": "get_pet_by_id",
+      "group": "pet",
+      "summary": "Find pet by ID.",
+      "description": "GET /pet/{petId} — Returns a single pet.",
+      "descriptionSource": "spec",
+      "http": {
+        "method": "GET",
+        "path": "/pet/{petId}",
+        "contentType": "",
+        "accept": "application/json"
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pet_id": {
+            "type": "integer",
+            "description": "ID of pet to return",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "pet_id"
+        ]
+      },
+      "paramBindings": [
+        {
+          "argName": "pet_id",
+          "in": "path",
+          "wireName": "petId"
+        }
+      ],
+      "authIds": [],
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "deprecated": false
+    },
+    {
+      "name": "add_pet",
+      "group": "pet",
+      "summary": "Add a new pet to the store.",
+      "description": "POST /pet — Add a new pet to the store.",
+      "descriptionSource": "spec",
+      "http": {
+        "method": "POST",
+        "path": "/pet",
+        "contentType": "application/json",
+        "accept": "application/json"
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "object",
+            "description": "Create a new pet in the store",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "photoUrls": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "status": {
+                "type": "string",
+                "description": "pet status in the store",
+                "enum": [
+                  "available",
+                  "pending",
+                  "sold"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "photoUrls"
+            ]
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
+      "paramBindings": [
+        {
+          "argName": "body",
+          "in": "body",
+          "wireName": ""
+        }
+      ],
+      "authIds": [],
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "deprecated": false
+    },
+    {
+      "name": "delete_pet",
+      "group": "pet",
+      "summary": "Deletes a pet.",
+      "description": "DELETE /pet/{petId} — Delete a pet.",
+      "descriptionSource": "spec",
+      "http": {
+        "method": "DELETE",
+        "path": "/pet/{petId}",
+        "contentType": "",
+        "accept": "application/json"
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "api_key": {
+            "type": "string"
+          },
+          "pet_id": {
+            "type": "integer",
+            "description": "Pet id to delete"
+          }
+        },
+        "required": [
+          "pet_id"
+        ]
+      },
+      "paramBindings": [
+        {
+          "argName": "pet_id",
+          "in": "path",
+          "wireName": "petId"
+        },
+        {
+          "argName": "api_key",
+          "in": "header",
+          "wireName": "api_key"
+        }
+      ],
+      "authIds": [],
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "deprecated": false
+    },
+    {
+      "name": "get_inventory",
+      "group": "store",
+      "summary": "Returns pet inventories by status.",
+      "description": "GET /store/inventory — Returns a map of status codes to quantities.",
+      "descriptionSource": "spec",
+      "http": {
+        "method": "GET",
+        "path": "/store/inventory",
+        "contentType": "",
+        "accept": "application/json"
+      },
+      "inputSchema": {
+        "type": "object"
+      },
+      "paramBindings": [],
+      "authIds": [
+        "api_key"
+      ],
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "deprecated": false
+    }
+  ],
+  "warnings": []
+}

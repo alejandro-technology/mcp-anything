@@ -1,0 +1,11 @@
+import type {
+{{- range .Tools}}
+  {{.InputType}},
+{{- end}}
+} from './{{.Slug}}.schemas.js';
+
+export interface {{.Pascal}}RepositoryPort {
+{{- range .Tools}}
+  {{.Method}}(input: {{.InputType}}): Promise<unknown>;
+{{- end}}
+}

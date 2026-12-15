@@ -1,0 +1,5 @@
+import { z } from 'zod';
+{{range .Tools}}
+export const {{.SchemaVar}} = {{.SchemaExpr}};
+export type {{.InputType}} = z.infer<typeof {{.SchemaVar}}>;
+{{end}}

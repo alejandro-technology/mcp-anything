@@ -1,0 +1,50 @@
+import { z } from 'zod';
+
+const envSchema = z.object({
+  API_BASE_URL: z.url().default({{js .BaseURL}}),
+  API_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
+{{- if .HasTransportEnv}}
+  MCP_TRANSPORT: z.enum(['stdio', 'http']).default('stdio'),
+{{- end}}
+{{- if .HasHTTP}}
+  MCP_HOST: z.string().min(1).default('127.0.0.1'),
+  MCP_PORT: z.coerce.number().int().min(0).max(65_535).default(3001),
+{{- end}}
+{{- range .AuthEnvVars}}
+  // Credencial de autenticación inyectada por entorno (nunca embebida).
+  {{.}}: z.string().optional(),
+{{- end}}
+});
+
+export interface AppConfig {
+  readonly apiBaseUrl: string;
+  readonly apiTimeoutMs: number;
+{{- if .HasTransportEnv}}
+  readonly mcpTransport: 'stdio' | 'http';
+{{- end}}
+{{- if .HasHTTP}}
+  readonly mcpHost: string;
+  readonly mcpPort: number;
+{{- end}}
+  readonly authEnv: Readonly<Record<string, string | undefined>>;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const parsed = envSchema.parse(env);
+  return {
+    apiBaseUrl: parsed.API_BASE_URL.replace(/\/+$/, ''),
+    apiTimeoutMs: parsed.API_TIMEOUT_MS,
+{{- if .HasTransportEnv}}
+    mcpTransport: parsed.MCP_TRANSPORT,
+{{- end}}
+{{- if .HasHTTP}}
+    mcpHost: parsed.MCP_HOST,
+    mcpPort: parsed.MCP_PORT,
+{{- end}}
+    authEnv: {
+{{- range .AuthEnvVars}}
+      {{.}}: parsed.{{.}} || undefined,
+{{- end}}
+    },
+  };
+}

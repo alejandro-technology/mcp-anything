@@ -1,0 +1,60 @@
+{{- range .Groups}}
+import { {{.Pascal}}UseCases } from './modules/{{.Slug}}/application/{{.Slug}}.use-cases.js';
+import { {{.Pascal}}HttpRepository } from './modules/{{.Slug}}/infrastructure/{{.Slug}}.http.repository.js';
+import { {{.Pascal}}McpTools } from './modules/{{.Slug}}/infrastructure/{{.Slug}}.mcp.tools.js';
+{{- end}}
+import { loadConfig } from './shared/infrastructure/config.js';
+import { FetchHttpClient, type AuthSchemeConfig } from './shared/infrastructure/fetch-http.client.js';
+{{- if .HasHTTP}}
+import { startHttpServer } from './shared/infrastructure/mcp/http.transport.js';
+{{- end}}
+import { createMcpServer } from './shared/infrastructure/mcp/server.factory.js';
+{{- if .HasStdio}}
+import { startStdioServer } from './shared/infrastructure/mcp/stdio.transport.js';
+{{- end}}
+
+const AUTH_SCHEMES: readonly AuthSchemeConfig[] = [
+{{- range .Auth}}
+  {
+    id: {{js .ID}},
+    type: {{js .Type}},
+{{- if .In}}
+    in: {{js .In}},
+{{- end}}
+{{- if .ParamName}}
+    paramName: {{js .ParamName}},
+{{- end}}
+{{- if .Scheme}}
+    scheme: {{js .Scheme}},
+{{- end}}
+    envVar: {{js .EnvVar}},
+  },
+{{- end}}
+];
+
+async function main(): Promise<void> {
+  const config = loadConfig();
+
+  const httpClient = new FetchHttpClient({
+    baseUrl: config.apiBaseUrl,
+    timeoutMs: config.apiTimeoutMs,
+    authSchemes: AUTH_SCHEMES,
+    authEnv: config.authEnv,
+  });
+
+  // Composition root: cablea módulos Clean Architecture (domain -> application -> infrastructure).
+{{- range .Groups}}
+  const {{.Var}} = new {{.Pascal}}McpTools(new {{.Pascal}}UseCases(new {{.Pascal}}HttpRepository(httpClient)));
+{{- end}}
+  const modules = [{{.ModulesList}}] as const;
+
+  const buildServer = () => createMcpServer(modules);
+
+{{.RunBlock}}
+}
+
+main().catch((err: unknown) => {
+  const message = err instanceof Error ? err.stack ?? err.message : String(err);
+  process.stderr.write(`Fatal error starting MCP server: ${message}\n`);
+  process.exit(1);
+});

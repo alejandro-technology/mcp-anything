@@ -1,0 +1,29 @@
+{
+  "name": "petstore-mini-mcp",
+  "version": "1.0.0",
+  "description": "MCP server de referencia sobre un subconjunto de Swagger Petstore v3.",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "petstore-mini-mcp": "dist/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx src/index.ts",
+    "dev:inspect": "npx -y @modelcontextprotocol/inspector npx tsx src/index.ts",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}

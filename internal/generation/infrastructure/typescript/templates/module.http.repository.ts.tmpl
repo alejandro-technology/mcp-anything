@@ -1,0 +1,18 @@
+import type { HttpClientPort } from '../../../shared/domain/http-client.port.js';
+import type { {{.Pascal}}RepositoryPort } from '../domain/{{.Slug}}.repository.port.js';
+import type {
+{{- range .Tools}}
+  {{.InputType}},
+{{- end}}
+} from '../domain/{{.Slug}}.schemas.js';
+
+export class {{.Pascal}}HttpRepository implements {{.Pascal}}RepositoryPort {
+  constructor(private readonly http: HttpClientPort) {}
+{{range .Tools}}
+  async {{.Method}}({{.Param}}: {{.InputType}}): Promise<unknown> {
+    const res = await this.http.request({
+{{.RequestFields}}
+    });
+    return res.data;
+  }
+{{end}}}

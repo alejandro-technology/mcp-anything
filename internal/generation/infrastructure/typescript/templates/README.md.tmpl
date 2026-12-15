@@ -1,0 +1,65 @@
+# {{.Title}} (MCP)
+
+{{.Description}}
+
+Servidor MCP TypeScript generado por `mcp-anything` a partir de `{{.SourceLocation}}`, con Clean Architecture modular (`src/shared` + `src/modules/<grupo>`).
+
+## Requisitos
+- Node.js `>= 20`
+
+## Instalación y compilación
+```bash
+npm install
+npm run typecheck   # tsc --noEmit (modo strict)
+npm run build       # compila a dist/
+```
+
+## Ejecución
+
+### Modo desarrollo con MCP Inspector
+```bash
+npm run dev:inspect
+```
+{{- if .HasStdio}}
+
+### Modo local (`stdio`{{if .HasTransportEnv}}, por defecto{{end}})
+```bash
+API_BASE_URL={{.BaseURL}} npm start
+```
+{{- end}}
+{{- if .HasHTTP}}
+
+### Modo remoto (`Streamable HTTP` en `/mcp`)
+```bash
+{{if .HasTransportEnv}}MCP_TRANSPORT=http {{end}}MCP_PORT=3001 API_BASE_URL={{.BaseURL}} npm start
+```
+{{- end}}
+
+## Configuración en `mcp_config.json`{{if .HasStdio}} (`stdio`){{end}}
+```json
+{
+  "mcpServers": {
+    "{{.Name}}": {
+      "command": "node",
+      "args": ["/ruta/a/{{.Name}}/dist/index.js"],
+      "env": {
+        "API_BASE_URL": "{{.BaseURL}}"{{range .AuthEnvVars}},
+        "{{.}}": ""{{end}}
+      }
+    }
+  }
+}
+```
+
+## Tools
+
+{{range .Groups}}### Módulo `{{.Slug}}`
+
+{{range .Tools}}- `{{.Name}}` — `{{.HTTPMethod}} {{.HTTPPath}}`
+{{end}}
+{{end}}
+{{- if .Auth}}## Autenticación
+
+{{range .Auth}}- `{{.ID}}` ({{.Describe}}): variable de entorno `{{.EnvVar}}` — usado por: {{.UsedByText}}
+{{end}}
+{{- end}}

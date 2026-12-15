@@ -1,0 +1,9 @@
+/**
+ * Instrucciones globales enviadas en el handshake `initialize` de McpServer.
+ * Generado desde `api.instructions` del IR (source: {{.InstructionsSource}}).
+ */
+export const SERVER_INSTRUCTIONS = [
+{{- range .InstructionLines}}
+  {{js .}},
+{{- end}}
+].join('\n');

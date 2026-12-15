@@ -1,0 +1,45 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import type { McpToolModule, ToolOutput } from '../../../shared/domain/tool-module.port.js';
+import type { {{.Pascal}}UseCases } from '../application/{{.Slug}}.use-cases.js';
+import {
+{{- range .Tools}}
+  {{.SchemaVar}},
+{{- end}}
+} from '../domain/{{.Slug}}.schemas.js';
+
+function toCallToolResult(output: ToolOutput): CallToolResult {
+  return {
+    content: [{ type: 'text', text: output.text }],
+    ...(output.isError ? { isError: true } : {}),
+  };
+}
+
+export class {{.Pascal}}McpTools implements McpToolModule<McpServer> {
+  readonly group = {{js .Slug}};
+  readonly toolNames = [{{.ToolNamesLit}}] as const;
+
+  constructor(private readonly useCases: {{.Pascal}}UseCases) {}
+
+  register(server: McpServer): void {
+{{- range .Tools}}
+    server.registerTool(
+      {{js .Name}},
+      {
+{{- if .HasSummary}}
+        title: {{js .Summary}},
+{{- end}}
+        description: {{js .Description}},
+        inputSchema: {{.SchemaVar}},
+        annotations: {
+          readOnlyHint: {{.ReadOnly}},
+          destructiveHint: {{.Destructive}},
+          idempotentHint: {{.Idempotent}},
+          openWorldHint: {{.OpenWorld}},
+        },
+      },
+      async (args) => toCallToolResult(await this.useCases.{{.Method}}(args)),
+    );
+{{- end}}
+  }
+}
