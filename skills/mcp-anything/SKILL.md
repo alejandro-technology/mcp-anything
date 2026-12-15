@@ -1,6 +1,6 @@
 ---
 name: mcp-anything
-description: Use this skill when turning an HTTP API, an OpenAPI/Swagger JSON or YAML spec, or local NestJS source code into a production-ready TypeScript MCP server with the mcp-anything CLI. Covers choosing --http, --spec, or --local; running the Agent-First scan -> curate IR -> generate --from-ir -> verify workflow with --json; enriching tool descriptions and global api.instructions; filtering routes with --read-only, --include, and --exclude; and connecting clients over stdio or Streamable HTTP.
+description: Use this skill when turning an HTTP API, an OpenAPI/Swagger JSON or YAML spec, or local JS/TS (NestJS, Express, Fastify, Hono) or Go (net/http, Gin, Echo, Fiber, Chi) source code into a production-ready TypeScript MCP server with the mcp-anything CLI. Covers choosing --http, --spec, or --local; running the Agent-First scan -> curate IR -> generate --from-ir -> verify workflow with --json; incremental sync with mcp-anything sync; enriching tool descriptions and global api.instructions; filtering routes with --read-only, --include, and --exclude; and connecting clients over stdio or Streamable HTTP.
 ---
 
 # mcp-anything
@@ -17,7 +17,7 @@ Use this skill whenever the user wants to expose an existing HTTP API as an MCP 
 | :--- | :--- | :--- |
 | `--http <url>` | The API is reachable and may expose OpenAPI/Swagger (JSON, YAML, Swagger UI, Redoc, or Scalar). | Auto-discovers the spec. Pass `--header "Authorization: Bearer ..."` only when discovery itself needs auth; prefer an env var read by your shell, never commit the value. |
 | `--spec <file>` | You have a local OpenAPI 3.x or Swagger 2.0 file (JSON or YAML). | Use `--base-url <url>` when the spec has no usable `servers`/`host` value. |
-| `--local <dir>` | You only have source code and no spec. | Starts with static NestJS analysis (`source.type: "local-nestjs"`); supply `--base-url` for the runtime API. |
+| `--local <dir>` | You only have source code and no spec. | Supports static AST analysis for **JS/TS** (`nestjs`, `express`, `fastify`, `hono`) and **Go** (`go-stdlib`, `gin`, `echo`, `fiber`, `chi`); supply `--base-url` for the runtime API. |
 
 ## Agent-First workflow (always use `--json`)
 
@@ -53,6 +53,25 @@ mcp-anything verify ./my-api-mcp --json
 ```
 
 Repeat `curate IR -> generate --from-ir -> verify` until `verify --json` passes. Do not patch the generated TypeScript by hand for changes that belong in the IR; fix the IR and regenerate.
+
+### 3. Incremental updates (`mcp-anything sync`)
+
+When the upstream API or local source code evolves after you have already curated `mcp-anything.ir.json`, use `sync` instead of re-running `scan` from scratch:
+
+```bash
+# Preview changes without modifying files
+mcp-anything sync --local ./my-api --ir ./mcp-anything.ir.json --dry-run --json
+
+# Update the IR in place and regenerate the MCP project while preserving curated fields
+mcp-anything sync --local ./my-api --ir ./mcp-anything.ir.json --out ./my-api-mcp --json
+```
+
+`sync` preserves:
+- Tool `description`, `summary`, and `annotations` where `descriptionSource == "curated"`.
+- Global `api.instructions` (and curated `api.title`/`api.description`/`api.websiteUrl`) where `instructionsSource == "curated"`.
+- Custom `auth[].envVar` names.
+
+It reports a deterministic diff (`added`, `updated`, `removed`, `preservedCurated`, `preservedInstructions`) so you only need to curate newly added tools and re-run `mcp-anything verify`.
 
 ## Enriching the IR
 
