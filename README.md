@@ -2,6 +2,7 @@
 
 **Turn any HTTP API into a production-ready TypeScript MCP server in seconds — with Clean Architecture, dual transport (`stdio` + Streamable HTTP), and zero vendor lock-in.**
 
+[![CI](https://github.com/alejandro-technology/mcp-anything/actions/workflows/ci.yml/badge.svg)](https://github.com/alejandro-technology/mcp-anything/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/CLI-Go%201.23+-00ADD8.svg)](go.mod)
 [![Output](https://img.shields.io/badge/Output-TypeScript%20%2B%20MCP%20SDK-3178C6.svg)](testdata/reference/petstore-mini-mcp)
@@ -56,6 +57,32 @@ flowchart TD
 ---
 
 ## Installation & Quick Start
+
+### Install or Update (Prebuilt Binaries)
+
+The installer downloads the latest [GitHub Release](https://github.com/alejandro-technology/mcp-anything/releases), verifies its SHA-256 checksum, installs the binary, and adds it to your `PATH` (or prints the exact command if it cannot update your shell profile automatically). Re-run the same command anytime to update to the latest version.
+
+**macOS / Linux:**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/alejandro-technology/mcp-anything/main/install.sh | sh
+```
+
+*(Installs to `~/.local/bin` by default; override with `INSTALL_DIR=/usr/local/bin` or pin a version with `VERSION=v0.1.0`.)*
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://raw.githubusercontent.com/alejandro-technology/mcp-anything/main/install.ps1 | iex
+```
+
+*(Installs to `%LOCALAPPDATA%\Programs\mcp-anything` by default and adds it to your User `PATH`.)*
+
+### Install with Go
+
+```bash
+go install github.com/alejandro-technology/mcp-anything/cmd/mcp-anything@latest
+```
 
 ### Build from Source
 
