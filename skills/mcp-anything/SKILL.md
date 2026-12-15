@@ -1,0 +1,170 @@
+---
+name: mcp-anything
+description: Use this skill when turning an HTTP API, an OpenAPI/Swagger JSON or YAML spec, or local NestJS source code into a production-ready TypeScript MCP server with the mcp-anything CLI. Covers choosing --http, --spec, or --local; running the Agent-First scan -> curate IR -> generate --from-ir -> verify workflow with --json; enriching tool descriptions and global api.instructions; filtering routes with --read-only, --include, and --exclude; and connecting clients over stdio or Streamable HTTP.
+---
+
+# mcp-anything
+
+`mcp-anything` is a deterministic, Agent-First Go CLI that generates TypeScript MCP servers with modular Clean Architecture from an API source. The CLI never calls an LLM and never requires API keys. It emits a canonical Intermediate Representation (`mcp-anything.ir.json`, IR v1.0) that you curate in a separate step, then generates and verifies the server.
+
+## When to use this skill
+
+Use this skill whenever the user wants to expose an existing HTTP API as an MCP server, regenerate or enrich an MCP server from an IR, or validate a generated MCP project.
+
+### Choose the right source flag
+
+| Flag | Use it when | Notes |
+| :--- | :--- | :--- |
+| `--http <url>` | The API is reachable and may expose OpenAPI/Swagger (JSON, YAML, Swagger UI, Redoc, or Scalar). | Auto-discovers the spec. Pass `--header "Authorization: Bearer ..."` only when discovery itself needs auth; prefer an env var read by your shell, never commit the value. |
+| `--spec <file>` | You have a local OpenAPI 3.x or Swagger 2.0 file (JSON or YAML). | Use `--base-url <url>` when the spec has no usable `servers`/`host` value. |
+| `--local <dir>` | You only have source code and no spec. | Starts with static NestJS analysis (`source.type: "local-nestjs"`); supply `--base-url` for the runtime API. |
+
+## Agent-First workflow (always use `--json`)
+
+Use the 2-step workflow when you need to improve descriptions, metadata, or instructions. Pass `--json` to every command so you can parse structured output, diagnostics, and deterministic exit codes.
+
+### 1. Scan into the canonical IR
+
+```bash
+mcp-anything scan --http https://petstore3.swagger.io/api/v3 \
+  --out ./mcp-anything.ir.json --json
+```
+
+```bash
+mcp-anything scan --spec ./openapi.yaml --base-url https://api.example.com \
+  --out ./mcp-anything.ir.json --json
+```
+
+```bash
+mcp-anything scan --local ./my-nestjs-api --base-url http://localhost:3000 \
+  --out ./mcp-anything.ir.json --json
+```
+
+Read the JSON result and its diagnostics before editing. Fix discovery problems (auth headers, base URL, spec format, filtering) by re-running `scan` instead of hand-writing routes.
+
+### 2. Curate the IR, then generate and verify
+
+Edit `mcp-anything.ir.json` conservatively. The IR codec rejects unknown fields and invalid v1.0 values, so preserve the existing structure and every valid HTTP binding/schema. Never invent endpoints that are not in the source.
+
+```bash
+mcp-anything generate --from-ir ./mcp-anything.ir.json \
+  --out ./my-api-mcp --json
+mcp-anything verify ./my-api-mcp --json
+```
+
+Repeat `curate IR -> generate --from-ir -> verify` until `verify --json` passes. Do not patch the generated TypeScript by hand for changes that belong in the IR; fix the IR and regenerate.
+
+## Enriching the IR
+
+### Tool descriptions and `descriptionSource`
+
+Each tool has `summary`, `description`, and `descriptionSource`. The source values are `spec`, `jsdoc`, `synthesized`, and `curated`.
+
+- `synthesized` means the CLI inferred a description from route/method/schema data. Improve weak or ambiguous text with a concise, agent-facing description that states what the tool does, when to use it, important constraints, and side effects.
+- When you author or materially rewrite a tool description, change `"descriptionSource": "synthesized"` to `"descriptionSource": "curated"` (or from another generated source to `curated`).
+- Keep the tool `name` in snake_case and unchanged unless you are intentionally curating a collision; preserve `group`, `http`, `inputSchema`, and `paramBindings` so the generated Zod/HTTP layer stays valid.
+- Make destructive or side-effecting behavior explicit in the description and in `annotations`.
+
+Example tool field change:
+
+```json
+{
+  "name": "delete_pet",
+  "description": "Elimina una mascota por petId. Operación destructiva e irreversible; confirma con el usuario antes de invocarla.",
+  "descriptionSource": "curated"
+}
+```
+
+### Global `api.instructions` and metadata
+
+`api.instructions` is emitted as the MCP server's `instructions` field in `initialize`, so it is the first place an LLM learns how to operate the server.
+
+- Author global guidance in `api.instructions`: what the API covers, module/tool groups, recommended discovery order, required authentication environment variables, and confirmation rules for destructive tools.
+- Set `"instructionsSource": "curated"` after authoring it.
+- Curate the metadata passed to `new McpServer(...)`: `api.title` (human-friendly name), `api.description` (one-paragraph server summary), and `api.websiteUrl` (absolute `http(s)` URL; omit if unknown). Keep `api.name` as kebab-case and `api.version` non-empty.
+
+Example:
+
+```json
+{
+  "api": {
+    "title": "Petstore Mini MCP",
+    "description": "MCP server for the Petstore catalog: find, inspect, create, and delete pets plus read store inventory.",
+    "websiteUrl": "https://petstore3.swagger.io",
+    "instructions": "Use find_pets_by_status to discover valid pet IDs before get_pet_by_id or delete_pet. get_inventory requires PETSTORE_API_KEY. Always ask the user for confirmation before delete_pet.",
+    "instructionsSource": "curated"
+  }
+}
+```
+
+### Filtering routes
+
+Filter which routes become tools while scanning or generating directly:
+
+- `--read-only` keeps only safe read operations (`GET` / `HEAD`, plus safe `OPTIONS` where applicable). Use it for read-only assistants.
+- `--include <pattern>` keeps matching paths or tags (comma-separated patterns such as `pet,store` or `/users/*`).
+- `--exclude <pattern>` drops matching paths or tags (for example `/health,/metrics`).
+
+```bash
+mcp-anything scan --http https://api.example.com \
+  --read-only --exclude "/health,/metrics" --include "orders,users" \
+  --out ./mcp-anything.ir.json --json
+```
+
+Filtering removes tools from the IR; do not rely on annotations alone to hide risky operations. After filtering, set accurate MCP `annotations` on each remaining tool: `readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint`. Mark deprecated operations with `"deprecated": true`.
+
+### Zero-secrets rule
+
+Never embed API keys, tokens, passwords, or client secrets in the IR, generated source, README, or `.env.example` values. Authentication is expressed only as `auth` schemes with an environment variable name (`auth[].envVar`, `SCREAMING_SNAKE_CASE`) and referenced from tools via `authIds`. Generated servers read credentials from the environment at runtime and document the variable names in `.env.example`. Keep real values in the user's local environment or secret manager.
+
+## Verify before finishing
+
+```bash
+mcp-anything verify ./my-api-mcp --json
+```
+
+Verification checks `package.json`, installs dependencies when needed, runs `npm run typecheck` and `npm run build`, performs real MCP handshakes for the applicable transports (`stdio` and/or Streamable HTTP), confirms `serverInfo.name` and `instructions` are non-empty, and cross-checks exposed tools against `mcp-anything.ir.json` when present. Treat any non-zero exit or error diagnostic as blocking; fix the IR, regenerate, and verify again.
+
+## Inspect and connect
+
+From the generated project:
+
+```bash
+cd ./my-api-mcp
+npm install
+npm run build
+npm run dev:inspect   # opens MCP Inspector against the TypeScript source
+```
+
+Run the server over stdio:
+
+```bash
+npm start
+```
+
+Connect a stdio MCP client (for example `mcp_config.json`) to the built entry point, providing secrets through environment variables:
+
+```json
+{
+  "mcpServers": {
+    "my-api-mcp": {
+      "command": "node",
+      "args": ["/absolute/path/to/my-api-mcp/dist/index.js"],
+      "env": {
+        "API_BASE_URL": "https://api.example.com",
+        "MY_API_KEY": "set-this-in-your-local-environment"
+      }
+    }
+  }
+}
+```
+
+Run the server over Streamable HTTP (endpoint `/mcp`, health check `/health`):
+
+```bash
+MCP_TRANSPORT=http MCP_HOST=127.0.0.1 MCP_PORT=3001 npm start
+# or directly:
+MCP_TRANSPORT=http MCP_HOST=127.0.0.1 MCP_PORT=3001 node dist/index.js
+```
+
+Point a remote MCP client at `http://127.0.0.1:3001/mcp` (or the deployed host and port). Keep `MCP_HOST`/`MCP_PORT` configurable and ensure auth environment variables are injected by the deployment, never committed.
