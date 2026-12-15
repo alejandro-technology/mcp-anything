@@ -1,0 +1,73 @@
+{
+  "irVersion": "1.0",
+  "generatedAt": "2026-12-15T12:00:00Z",
+  "source": {
+    "type": "local-nestjs",
+    "location": "./examples/nestjs-tasks-api",
+    "specFormat": "nestjs-ast",
+    "framework": "nestjs"
+  },
+  "api": {
+    "name": "tasks-api-mcp",
+    "title": "Tasks API MCP",
+    "version": "1.0.0",
+    "baseUrl": "http://localhost:3000/api",
+    "description": "MCP server para gestionar tareas sobre la API de Tasks",
+    "websiteUrl": "https://docs.tasks-api.example.com",
+    "instructions": "Usa este servidor para consultar y administrar tareas. Llama primero a las herramientas de listado/búsqueda para obtener IDs reales antes de actualizar o eliminar. Pide confirmación al usuario antes de ejecutar operaciones destructivas (DELETE).",
+    "instructionsSource": "curated"
+  },
+  "auth": [
+    {
+      "id": "bearerAuth",
+      "type": "bearer",
+      "in": "header",
+      "paramName": "Authorization",
+      "scheme": "Bearer",
+      "envVar": "TASKS_API_TOKEN"
+    }
+  ],
+  "tools": [
+    {
+      "name": "tasks_create",
+      "group": "tasks",
+      "summary": "Crea una nueva tarea",
+      "description": "POST /tasks — Crea una nueva tarea asignada a un usuario.",
+      "descriptionSource": "jsdoc",
+      "http": {
+        "method": "POST",
+        "path": "/tasks",
+        "contentType": "application/json",
+        "accept": "application/json"
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "object",
+            "description": "Datos de la tarea (CreateTaskDto)",
+            "properties": {
+              "title": { "type": "string", "minLength": 3, "description": "Título de la tarea" },
+              "priority": { "type": "string", "enum": ["low", "medium", "high"], "default": "medium" },
+              "done": { "type": "boolean", "default": false }
+            },
+            "required": ["title"]
+          }
+        },
+        "required": ["body"]
+      },
+      "paramBindings": [
+        { "argName": "body", "in": "body", "wireName": "" }
+      ],
+      "authIds": ["bearerAuth"],
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "deprecated": false
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,20 @@
+# Go
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+
+# Node (reference template / generated MCP projects)
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+testdata/reference/*/package-lock.json
+testdata/reference/*/pnpm-lock.yaml
+testdata/reference/*/pnpm-workspace.yaml
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
