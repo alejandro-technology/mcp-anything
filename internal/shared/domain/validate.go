@@ -398,6 +398,15 @@ func (v *validator) validateSchema(s *SchemaNode, path string, depth int) {
 		v.errf(CodeInvalidSchema, path+"/items", "items solo aplica a type array")
 	}
 
+	if len(s.AnyOf) > 0 {
+		if s.Type != TypeAny {
+			v.errf(CodeInvalidSchema, path+"/anyOf", "anyOf solo aplica a type any")
+		}
+		for idx, sub := range s.AnyOf {
+			v.validateSchema(sub, fmt.Sprintf("%s/anyOf/%d", path, idx), depth+1)
+		}
+	}
+
 	if s.Type != TypeObject {
 		if len(s.Properties) > 0 || len(s.Required) > 0 || s.AdditionalProperties != nil {
 			v.errf(CodeInvalidSchema, path, "properties/required/additionalProperties solo aplican a type object")

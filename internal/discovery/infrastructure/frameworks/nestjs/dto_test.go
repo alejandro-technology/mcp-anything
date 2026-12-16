@@ -533,8 +533,8 @@ func TestDTOResolverTypeConstructs(t *testing.T) {
 				t.Fatalf("undefined union = %+v", n)
 			}
 		}},
-		{expr: "string | number", warn: true, code: shared.CodeUnsupportedType, check: func(t *testing.T, n *shared.SchemaNode) {
-			if n.Type != shared.TypeAny {
+		{expr: "string | number", check: func(t *testing.T, n *shared.SchemaNode) {
+			if n.Type != shared.TypeAny || len(n.AnyOf) != 2 || n.AnyOf[0].Type != shared.TypeString || n.AnyOf[1].Type != shared.TypeNumber {
 				t.Fatalf("mixed union = %+v", n)
 			}
 		}},
@@ -628,4 +628,66 @@ func TestDTOResolverMissingTsconfig(t *testing.T) {
 		t.Fatalf("Foo = %+v", node)
 	}
 	validateSchemaInIR(t, node, diags)
+}
+
+func TestDTOResolverIntersectionAndGuardInheritance(t *testing.T) {
+	root := t.TempDir()
+	dtoFile := filepath.Join(root, "order.dto.ts")
+	if err := os.WriteFile(dtoFile, []byte(`
+import { IsNumber, IsOptional, IsString } from 'class-validator';
+export class CreateOrderDto {
+  @IsNumber()
+  userId: number;
+
+  @IsString()
+  @IsOptional()
+  notes?: string;
+}
+`), 0o600); err != nil {
+		t.Fatalf("write dto: %v", err)
+	}
+	ctrlFile := filepath.Join(root, "orders.controller.ts")
+	if err := os.WriteFile(ctrlFile, []byte(`
+import { CreateOrderDto } from './order.dto';
+export class OrdersController {}
+`), 0o600); err != nil {
+		t.Fatalf("write controller: %v", err)
+	}
+	jwtFile := filepath.Join(root, "jwt-auth.guard.ts")
+	if err := os.WriteFile(jwtFile, []byte(`export class JwtAuthGuard {}`), 0o600); err != nil {
+		t.Fatalf("write jwt guard: %v", err)
+	}
+	adminFile := filepath.Join(root, "admin.guard.ts")
+	if err := os.WriteFile(adminFile, []byte(`
+import { JwtAuthGuard } from './jwt-auth.guard';
+export class AdminGuard extends JwtAuthGuard {}
+`), 0o600); err != nil {
+		t.Fatalf("write admin guard: %v", err)
+	}
+	r, err := NewDTOResolver(root)
+	if err != nil {
+		t.Fatalf("NewDTOResolver: %v", err)
+	}
+	node, diags := r.ResolveType(ctrlFile, "CreateOrderDto & { user?: number | { id?: number }; address?: number | { id?: number } }", 10)
+	if len(diags) != 0 {
+		t.Fatalf("unexpected diagnostics: %v", diags)
+	}
+	if node.Type != shared.TypeObject {
+		t.Fatalf("expected object, got %+v", node)
+	}
+	if !node.IsRequired("userId") || node.IsRequired("notes") || node.IsRequired("user") {
+		t.Fatalf("unexpected required fields: %v", node.Required)
+	}
+	userProp := prop(t, node, "user")
+	if userProp.Type != shared.TypeAny || len(userProp.AnyOf) != 2 {
+		t.Fatalf("expected AnyOf union on user, got %+v", userProp)
+	}
+	validateSchemaInIR(t, node, diags)
+
+	if !r.GuardRequiresBearerAuth(adminFile, "AdminGuard") {
+		t.Fatal("expected AdminGuard extending JwtAuthGuard to require bearer auth")
+	}
+	if r.GuardRequiresBearerAuth(adminFile, "PublicGuard") {
+		t.Fatal("expected unknown PublicGuard not to require bearer auth")
+	}
 }

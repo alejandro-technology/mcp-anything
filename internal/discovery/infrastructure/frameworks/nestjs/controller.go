@@ -12,14 +12,15 @@ import (
 
 // ExtractedParam is a decorated method parameter resolved to an HTTP binding.
 type ExtractedParam struct {
-	Name        string
-	In          shared.ParamLocation
-	WireName    string
-	TypeExpr    string
-	Optional    bool
-	Description string
-	EnumRef     string
-	Line        int
+	Name             string
+	In               shared.ParamLocation
+	WireName         string
+	TypeExpr         string
+	Optional         bool
+	ExplicitRequired bool
+	Description      string
+	EnumRef          string
+	Line             int
 }
 
 // ExtractedEndpoint is a NestJS controller handler discovered statically.
@@ -34,6 +35,8 @@ type ExtractedEndpoint struct {
 	DescriptionSource  shared.DescriptionSource
 	Params             []ExtractedParam
 	RequiresBearerAuth bool
+	GuardNames         []string
+	HasMultipart       bool
 	Deprecated         bool
 	File               string
 	RelFile            string
@@ -160,6 +163,7 @@ func extractControllerEndpoints(parsed *ParsedFile, absFile, relFile string, inf
 			classVersion = decoratorVersionArg(d)
 		}
 		classAuth := authDecoratorsRequireBearer(class.Decorators)
+		classGuards := collectGuardNames(class.Decorators)
 		group := apiTagsFrom(class.Decorators)
 		if group == "" {
 			group = firstNonParamSegment(ctrlPath)
@@ -231,6 +235,9 @@ func extractControllerEndpoints(parsed *ParsedFile, absFile, relFile string, inf
 			}
 
 			auth := classAuth || authDecoratorsRequireBearer(method.Decorators)
+			guardNames := append([]string(nil), classGuards...)
+			guardNames = append(guardNames, collectGuardNames(method.Decorators)...)
+			hasMultipart := methodUsesMultipart(method)
 			out = append(out, ExtractedEndpoint{
 				ControllerName:     class.Name,
 				MethodName:         method.Name,
@@ -242,6 +249,8 @@ func extractControllerEndpoints(parsed *ParsedFile, absFile, relFile string, inf
 				DescriptionSource:  source,
 				Params:             extractParams(method),
 				RequiresBearerAuth: auth,
+				GuardNames:         guardNames,
+				HasMultipart:       hasMultipart,
 				Deprecated:         op.deprecated,
 				File:               absFile,
 				RelFile:            relFile,
@@ -395,6 +404,47 @@ func authDecoratorsRequireBearer(decs []Decorator) bool {
 				if strings.Contains(low, "jwt") || strings.Contains(low, "auth") {
 					return true
 				}
+			}
+		}
+	}
+	return false
+}
+
+func collectGuardNames(decs []Decorator) []string {
+	var out []string
+	for _, d := range decs {
+		if d.Name != "UseGuards" {
+			continue
+		}
+		args := d.Args
+		if len(args) == 0 && strings.TrimSpace(d.RawArgs) != "" {
+			args = []string{d.RawArgs}
+		}
+		for _, a := range args {
+			s := strings.TrimSpace(a)
+			if s != "" {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+func methodUsesMultipart(method MethodDecl) bool {
+	for _, d := range method.Decorators {
+		if d.Name == "UseInterceptors" {
+			raw := strings.Join(d.Args, " ") + " " + d.RawArgs
+			for _, name := range []string{"FileInterceptor", "FilesInterceptor", "FileFieldsInterceptor", "AnyFilesInterceptor"} {
+				if strings.Contains(raw, name) {
+					return true
+				}
+			}
+		}
+	}
+	for _, p := range method.Params {
+		for _, d := range p.Decorators {
+			if d.Name == "UploadedFile" || d.Name == "UploadedFiles" {
+				return true
 			}
 		}
 	}
@@ -601,6 +651,7 @@ func extractParams(method MethodDecl) []ExtractedParam {
 				}
 				if meta.required != nil {
 					param.Optional = !*meta.required
+					param.ExplicitRequired = *meta.required
 				}
 			}
 		case shared.ParamInHeader:

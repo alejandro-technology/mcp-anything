@@ -409,6 +409,7 @@ type SchemaNode struct {
 	Minimum              *float64               `json:"minimum,omitempty"`
 	Maximum              *float64               `json:"maximum,omitempty"`
 	Items                *SchemaNode            `json:"items,omitempty"`
+	AnyOf                []*SchemaNode          `json:"anyOf,omitempty"`
 	Properties           map[string]*SchemaNode `json:"properties,omitempty"`
 	Required             []string               `json:"required,omitempty"`
 	AdditionalProperties *bool                  `json:"additionalProperties,omitempty"`

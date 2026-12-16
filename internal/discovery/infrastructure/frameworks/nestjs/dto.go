@@ -74,6 +74,56 @@ func (r *DTOResolver) ResolveType(fromFile, typeExpr string, line int) (*shared.
 	return sanitizeSchema(node), ctx.diags
 }
 
+// GuardRequiresBearerAuth reports whether a NestJS guard expression requires
+// Bearer authentication by checking its name or walking its class inheritance.
+func (r *DTOResolver) GuardRequiresBearerAuth(fromFile, guardExpr string) bool {
+	curName := cleanGuardName(guardExpr)
+	if curName == "" {
+		return false
+	}
+	low := strings.ToLower(curName)
+	if strings.Contains(low, "jwt") || strings.Contains(low, "auth") {
+		return true
+	}
+	if r == nil {
+		return false
+	}
+	curFile := r.resolveFilePath(fromFile)
+	visited := map[string]bool{}
+	for depth := 0; depth < 10 && curName != ""; depth++ {
+		key := curFile + "#" + curName
+		if visited[key] {
+			return false
+		}
+		visited[key] = true
+		sym, ok := r.findSymbol(curFile, curName, map[string]bool{})
+		if !ok || sym.kind != symClass || sym.class == nil {
+			return false
+		}
+		ext := strings.TrimSpace(sym.class.Extends)
+		if ext == "" {
+			return false
+		}
+		extLow := strings.ToLower(ext)
+		if strings.Contains(extLow, "jwt") || strings.Contains(extLow, "auth") {
+			return true
+		}
+		curName = cleanGuardName(ext)
+		curFile = sym.file
+	}
+	return false
+}
+
+func cleanGuardName(expr string) string {
+	s := strings.TrimSpace(expr)
+	s = strings.TrimPrefix(s, "new ")
+	s = strings.TrimSpace(s)
+	if idx := strings.IndexAny(s, "<("); idx >= 0 {
+		s = s[:idx]
+	}
+	return strings.TrimSpace(s)
+}
+
 func (r *DTOResolver) resolveFilePath(p string) string {
 	if strings.TrimSpace(p) == "" {
 		return r.rootDir
@@ -347,11 +397,20 @@ func (c *resolveCtx) resolve(file, expr string, line int) *shared.SchemaNode {
 	if strings.HasSuffix(expr, "|") {
 		expr = strings.TrimSpace(expr[:len(expr)-1])
 	}
+	if strings.HasPrefix(expr, "&") {
+		expr = strings.TrimSpace(expr[1:])
+	}
+	if strings.HasSuffix(expr, "&") {
+		expr = strings.TrimSpace(expr[:len(expr)-1])
+	}
 	if expr == "" {
 		return anyNode()
 	}
 	if parts := SplitTopLevel(expr, '|'); len(parts) > 1 {
 		return c.resolveUnion(file, expr, parts, line)
+	}
+	if parts := SplitTopLevel(expr, '&'); len(parts) > 1 {
+		return c.resolveIntersection(file, expr, parts, line)
 	}
 	if inner, ok := stripArraySuffix(expr); ok {
 		item := c.resolve(file, inner, line)
@@ -492,12 +551,81 @@ func (c *resolveCtx) resolveUnion(file, baseExpr string, parts []string, line in
 		}
 		return n
 	}
-	c.warn(shared.CodeUnsupportedType, file, line, "union type %q no soportada; se degrada a any", baseExpr)
-	n := anyNode()
-	if hasNull {
-		n.Nullable = true
+	branches := make([]*shared.SchemaNode, 0, len(clean))
+	for _, p := range clean {
+		b := c.resolve(file, p, line)
+		if b == nil {
+			continue
+		}
+		if b.Type == shared.TypeAny && len(b.AnyOf) > 0 {
+			branches = append(branches, b.AnyOf...)
+			continue
+		}
+		branches = append(branches, b)
 	}
-	return n
+	if len(branches) == 0 {
+		n := anyNode()
+		if hasNull {
+			n.Nullable = true
+		}
+		return n
+	}
+	if len(branches) == 1 {
+		if hasNull {
+			branches[0].Nullable = true
+		}
+		return branches[0]
+	}
+	return &shared.SchemaNode{Type: shared.TypeAny, AnyOf: branches, Nullable: hasNull}
+}
+
+func (c *resolveCtx) resolveIntersection(file, baseExpr string, parts []string, line int) *shared.SchemaNode {
+	var members []*shared.SchemaNode
+	for _, raw := range parts {
+		p := strings.TrimSpace(raw)
+		if p == "" {
+			continue
+		}
+		m := c.resolve(file, p, line)
+		if m != nil {
+			members = append(members, m)
+		}
+	}
+	if len(members) == 0 {
+		return anyNode()
+	}
+	props := map[string]*shared.SchemaNode{}
+	req := map[string]bool{}
+	hasObject := false
+	allPlainAny := true
+	for _, m := range members {
+		switch {
+		case m.Type == shared.TypeObject:
+			hasObject = true
+			allPlainAny = false
+			for k, v := range m.Properties {
+				props[k] = v
+				if m.IsRequired(k) {
+					req[k] = true
+				} else {
+					delete(req, k)
+				}
+			}
+		case m.Type == shared.TypeAny && len(m.AnyOf) == 0:
+			// Plain any/unknown member does not block merging object members.
+		default:
+			c.warn(shared.CodeUnsupportedType, file, line, "intersection type %q no soportada; se degrada a any", baseExpr)
+			return anyNode()
+		}
+	}
+	if hasObject {
+		return objectNode(props, req)
+	}
+	if allPlainAny {
+		return anyNode()
+	}
+	c.warn(shared.CodeUnsupportedType, file, line, "intersection type %q no soportada; se degrada a any", baseExpr)
+	return anyNode()
 }
 
 func stringLiteralUnion(parts []string) ([]any, bool) {
@@ -1808,6 +1936,13 @@ func sanitizeSchema(n *shared.SchemaNode) *shared.SchemaNode {
 		}
 	} else {
 		n.Items = nil
+	}
+	if n.Type == shared.TypeAny && len(n.AnyOf) > 0 {
+		for i, sub := range n.AnyOf {
+			n.AnyOf[i] = sanitizeSchema(sub)
+		}
+	} else {
+		n.AnyOf = nil
 	}
 	if n.Type != shared.TypeObject {
 		n.Properties = nil

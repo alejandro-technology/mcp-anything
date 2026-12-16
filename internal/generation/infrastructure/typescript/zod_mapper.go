@@ -68,6 +68,21 @@ func zodExpr(s *shared.SchemaNode, optional bool, indent int, path string) (stri
 
 // zodBase compila el tipo y sus restricciones (sin nullable/default/optional/describe).
 func zodBase(s *shared.SchemaNode, indent int, path string) (string, error) {
+	if len(s.AnyOf) > 0 {
+		if len(s.AnyOf) == 1 {
+			return zodExpr(s.AnyOf[0], false, indent, path+".anyOf[0]")
+		}
+		exprs := make([]string, 0, len(s.AnyOf))
+		for i, b := range s.AnyOf {
+			expr, err := zodExpr(b, false, indent, fmt.Sprintf("%s.anyOf[%d]", path, i))
+			if err != nil {
+				return "", err
+			}
+			exprs = append(exprs, expr)
+		}
+		return "z.union([" + strings.Join(exprs, ", ") + "])", nil
+	}
+
 	if len(s.Enum) > 0 && s.Type != shared.TypeArray && s.Type != shared.TypeObject {
 		return zodEnum(s, path)
 	}

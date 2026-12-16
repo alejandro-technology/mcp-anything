@@ -275,3 +275,18 @@ func TestZodExpression_Errors(t *testing.T) {
 		})
 	}
 }
+
+func TestZodExpression_AnyOf(t *testing.T) {
+	node := shared.SchemaNode{
+		Type: shared.TypeAny,
+		AnyOf: []*shared.SchemaNode{
+			{Type: shared.TypeNumber},
+			{Type: shared.TypeObject, Properties: map[string]*shared.SchemaNode{"id": {Type: shared.TypeNumber}}},
+		},
+	}
+	got := mustExpr(t, &node, true)
+	want := "z.union([z.number(), z.object({\n  id: z.number().optional(),\n})]).optional()"
+	if got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+}

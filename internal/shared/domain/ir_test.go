@@ -662,3 +662,26 @@ func TestValidate_MultiFrameworkLocalSources(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateSchema_AnyOf(t *testing.T) {
+	ir := validIR()
+	bodyProps := ir.Tools[0].InputSchema.Properties["body"].Properties
+	bodyProps["union_field"] = &SchemaNode{
+		Type: TypeAny,
+		AnyOf: []*SchemaNode{
+			{Type: TypeNumber},
+			{Type: TypeObject, Properties: map[string]*SchemaNode{"id": {Type: TypeNumber}}},
+		},
+	}
+	if diags, err := ir.Validate(); err != nil || len(diags) != 0 {
+		t.Fatalf("expected valid AnyOf on TypeAny, got err=%v diags=%v", err, diags)
+	}
+
+	bodyProps["bad_union"] = &SchemaNode{
+		Type:  TypeString,
+		AnyOf: []*SchemaNode{{Type: TypeString}},
+	}
+	if diags, err := ir.Validate(); err == nil || len(diags.Errors()) == 0 {
+		t.Fatalf("expected validation error for AnyOf on non-any type, got err=%v diags=%v", err, diags)
+	}
+}

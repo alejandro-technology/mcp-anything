@@ -91,6 +91,18 @@ func (a *Analyzer) Analyze(ctx context.Context, rootDir string) (*shared.IR, err
 		return nil, shared.WrapErr(shared.KindInternal, op, err, "initialize DTO resolver")
 	}
 
+	for i := range endpoints {
+		if endpoints[i].RequiresBearerAuth {
+			continue
+		}
+		for _, g := range endpoints[i].GuardNames {
+			if resolver.GuardRequiresBearerAuth(endpoints[i].File, g) {
+				endpoints[i].RequiresBearerAuth = true
+				break
+			}
+		}
+	}
+
 	source := shared.SourceInfo{
 		Type:       shared.SourceLocalNestJS,
 		Location:   cleanRoot,
@@ -300,6 +312,17 @@ func buildToolSpec(
 		})
 	}
 
+	if ep.HasMultipart {
+		diags = append(diags, shared.Diagnostic{
+			Severity: shared.SeverityWarning,
+			Code:     shared.CodeUnsupportedMultipart,
+			Message:  fmt.Sprintf("%s.%s uses multipart/form-data (@UploadedFile / FileInterceptor), which is not natively supported by JSON MCP tools", ep.ControllerName, ep.MethodName),
+			File:     ep.RelFile,
+			Line:     ep.Line,
+			Hint:     fmt.Sprintf("exclude %q with --exclude if this upload endpoint is not meant for agents", ep.Path),
+		})
+	}
+
 	placeholders := extractPathPlaceholders(ep.Path)
 	placeholderSet := make(map[string]bool, len(placeholders))
 	for _, ph := range placeholders {
@@ -461,7 +484,8 @@ func buildToolSpec(
 					usedWire[wireKey] = true
 					argName := allocArg(p.Name, shared.ParamInQuery)
 					props[argName] = schema
-					if !p.Optional {
+					isFreeFormQuery := schema.Type == shared.TypeObject && len(schema.Properties) == 0 && !p.ExplicitRequired
+					if !p.Optional && !isFreeFormQuery {
 						reqSet[argName] = true
 					}
 					bindings = append(bindings, shared.ParamBinding{
@@ -498,7 +522,7 @@ func buildToolSpec(
 			}
 			argName := allocArg(preferred, shared.ParamInHeader)
 			props[argName] = schema
-			if !p.Optional {
+			if !p.Optional && !isImplicitHTTPHeader(wireName) {
 				reqSet[argName] = true
 			}
 			bindings = append(bindings, shared.ParamBinding{
@@ -917,6 +941,15 @@ func sortedMapKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+func isImplicitHTTPHeader(wireName string) bool {
+	switch strings.ToLower(strings.TrimSpace(wireName)) {
+	case "user-agent", "accept-language", "referer", "referrer", "origin", "host", "accept", "x-forwarded-for", "x-real-ip":
+		return true
+	default:
+		return false
+	}
 }
 
 func deduplicateWarnings(in shared.Diagnostics) shared.Diagnostics {

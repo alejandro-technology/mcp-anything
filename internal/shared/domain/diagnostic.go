@@ -44,8 +44,9 @@ const (
 	CodeUnresolvedRef     = "REF_UNRESOLVED"
 	CodeNameCollision     = "NAME_COLLISION"
 	CodeNameTruncated     = "NAME_TRUNCATED"
-	CodeUnsupportedType   = "UNSUPPORTED_TYPE"
-	CodePartialDTO        = "PARTIAL_DTO"
+	CodeUnsupportedType      = "UNSUPPORTED_TYPE"
+	CodeUnsupportedMultipart = "UNSUPPORTED_MULTIPART"
+	CodePartialDTO           = "PARTIAL_DTO"
 	CodeSpecNotDiscovered = "SPEC_NOT_DISCOVERED"
 )
 

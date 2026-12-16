@@ -287,6 +287,85 @@ export class ItemsController {
 	}
 }
 
+func TestAnalyzer_GuardsMultipartQueryAndImplicitHeaders(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	mustWrite := func(rel, content string) {
+		t.Helper()
+		full := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	mustWrite("package.json", `{"name":"pelusky-sample","version":"1.0.0","dependencies":{"@nestjs/core":"^11.0.0"}}`)
+	mustWrite("src/guards/jwt-auth.guard.ts", `export class JwtAuthGuard {}`)
+	mustWrite("src/guards/admin.guard.ts", `
+import { JwtAuthGuard } from './jwt-auth.guard';
+export class AdminGuard extends JwtAuthGuard {}
+`)
+	mustWrite("src/items/items.controller.ts", `
+import { Body, Controller, Get, Headers, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { AdminGuard } from '../guards/admin.guard';
+
+@Controller('items')
+export class ItemsController {
+  @UseGuards(AdminGuard)
+  @Post('upload')
+  @UseInterceptors(FileInterceptor('file'))
+  upload(@UploadedFile() file: any, @Body() dto: { name: string }) {
+    return dto;
+  }
+
+  @Get('search')
+  search(@Query() query: Record<string, string>) {
+    return query;
+  }
+
+  @Post('login')
+  login(@Body() body: { email: string }, @Headers('user-agent') userAgent: string) {
+    return { body, userAgent };
+  }
+}
+`)
+
+	ir, err := NewAnalyzer().Analyze(context.Background(), root)
+	if err != nil {
+		t.Fatalf("Analyze() error: %v", err)
+	}
+	byName := indexTools(ir.Tools)
+
+	upload := byName["items_upload"]
+	if len(upload.AuthIDs) != 1 || upload.AuthIDs[0] != "bearerAuth" {
+		t.Fatalf("expected bearerAuth on AdminGuard endpoint, got %v", upload.AuthIDs)
+	}
+	hasMultipartWarn := false
+	for _, w := range ir.Warnings {
+		if w.Code == shared.CodeUnsupportedMultipart {
+			hasMultipartWarn = true
+			break
+		}
+	}
+	if !hasMultipartWarn {
+		t.Fatalf("expected UNSUPPORTED_MULTIPART warning, got %+v", ir.Warnings)
+	}
+
+	search := byName["items_search"]
+	if search.InputSchema.IsRequired("query") {
+		t.Fatalf("expected free-form @Query() Record to be optional, got required=%v", search.InputSchema.Required)
+	}
+
+	login := byName["items_login"]
+	if login.InputSchema.IsRequired("userAgent") {
+		t.Fatalf("expected implicit user-agent header to be optional, got required=%v", login.InputSchema.Required)
+	}
+}
+
 func indexTools(tools []shared.ToolSpec) map[string]shared.ToolSpec {
 	m := make(map[string]shared.ToolSpec, len(tools))
 	for _, tool := range tools {
