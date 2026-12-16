@@ -128,7 +128,7 @@ func TestCLI_ScanAndGenerateFromIR_TwoStepAgentWorkflow(t *testing.T) {
 		t.Fatalf("unexpected genRes: %+v", genRes)
 	}
 
-	instructionsTS, err := os.ReadFile(filepath.Join(outDir, "src", "shared", "infrastructure", "mcp", "instructions.ts"))
+	instructionsTS, err := os.ReadFile(filepath.Join(outDir, "src", "mcp", "instructions.ts"))
 	if err != nil {
 		t.Fatalf("read instructions.ts: %v", err)
 	}

@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import type { McpToolModule, ToolOutput } from '../../../shared/domain/tool-module.port.js';
+import { toCallToolResult } from '@mcp/tool-result.mapper.js';
+import type { McpToolModule } from '@shared/domain/tool-module.port.js';
 import type { PetUseCases } from '../application/pet.use-cases.js';
 import {
   findPetsByStatusSchema,
@@ -8,13 +8,6 @@ import {
   addPetSchema,
   deletePetSchema,
 } from '../domain/pet.schemas.js';
-
-function toCallToolResult(output: ToolOutput): CallToolResult {
-  return {
-    content: [{ type: 'text', text: output.text }],
-    ...(output.isError ? { isError: true } : {}),
-  };
-}
 
 export class PetMcpTools implements McpToolModule<McpServer> {
   readonly group = 'pet';

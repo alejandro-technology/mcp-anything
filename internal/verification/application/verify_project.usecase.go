@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	stdioTransportFile = "src/shared/infrastructure/mcp/stdio.transport.ts"
-	httpTransportFile  = "src/shared/infrastructure/mcp/http.transport.ts"
+	stdioTransportFile = "src/mcp/stdio.transport.ts"
+	httpTransportFile  = "src/mcp/http.transport.ts"
 	irFileName         = "mcp-anything.ir.json"
 )
 

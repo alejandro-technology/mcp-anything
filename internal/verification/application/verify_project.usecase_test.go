@@ -57,7 +57,7 @@ func okHandshake(transport string) domain.HandshakeResult {
 
 func writeTransportFiles(t *testing.T, dir string, stdio, http bool) {
 	t.Helper()
-	base := filepath.Join(dir, "src", "shared", "infrastructure", "mcp")
+	base := filepath.Join(dir, "src", "mcp")
 	if err := os.MkdirAll(base, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}

@@ -1,8 +1,8 @@
 import type {
-  AddPetInput,
-  DeletePetInput,
   FindPetsByStatusInput,
   GetPetByIdInput,
+  AddPetInput,
+  DeletePetInput,
 } from './pet.schemas.js';
 
 export interface PetRepositoryPort {

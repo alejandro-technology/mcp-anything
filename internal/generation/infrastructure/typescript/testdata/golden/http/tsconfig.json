@@ -7,6 +7,12 @@
     "types": ["node"],
     "rootDir": "src",
     "outDir": "dist",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@config/*": ["./src/config/*"],
+      "@mcp/*": ["./src/mcp/*"],
+      "@shared/*": ["./src/shared/*"]
+    },
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,

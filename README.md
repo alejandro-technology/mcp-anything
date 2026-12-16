@@ -138,16 +138,19 @@ Every generated project is ready to own, test, and extend — see the verified r
 
 ```text
 my-api-mcp/
-├── package.json                       # @modelcontextprotocol/sdk, zod, tsx, dev:inspect
-├── tsconfig.json                      # strict: true, ESM (NodeNext)
+├── package.json                       # @modelcontextprotocol/sdk, zod, tsc-alias, tsx, dev:inspect
+├── tsconfig.json                      # strict: true, ESM (NodeNext), paths (@/*, @config/*, @mcp/*, @shared/*)
 ├── .env.example                       # API_BASE_URL, MCP_TRANSPORT, auth env vars
 ├── mcp-anything.ir.json               # Snapshot of the IR used to generate the project
 ├── README.md                          # Ready-to-paste mcp_config.json snippets
 └── src/
-    ├── index.ts                       # Composition root (wires modules + transport)
+    ├── index.ts                       # Minimal entrypoint (loads config, creates app, starts transport)
+    ├── config/                        # Zod env config (config.ts) + composition root (composition.ts)
+    ├── mcp/                           # Server factory, instructions.ts, toCallToolResult mapper, stdio & HTTP transports
     ├── shared/
-    │   ├── domain/                    # HttpClientPort, McpToolModule, ApiError
-    │   └── infrastructure/            # Zod env config, native fetch client, stdio & HTTP transports, instructions.ts
+    │   ├── domain/                    # HttpClientPort, McpToolModule, ToolOutput, ApiError
+    │   ├── application/               # runUseCase + output formatting/truncation helpers
+    │   └── infrastructure/            # Native fetch HTTP client (auth + timeouts)
     └── modules/
         └── <group>/                   # One isolated Clean Architecture module per OpenAPI tag / router / controller
             ├── domain/                # Zod input schemas + repository port

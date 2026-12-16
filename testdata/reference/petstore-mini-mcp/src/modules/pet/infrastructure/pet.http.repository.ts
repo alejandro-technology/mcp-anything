@@ -1,10 +1,10 @@
-import type { HttpClientPort } from '../../../shared/domain/http-client.port.js';
+import type { HttpClientPort } from '@shared/domain/http-client.port.js';
 import type { PetRepositoryPort } from '../domain/pet.repository.port.js';
 import type {
-  AddPetInput,
-  DeletePetInput,
   FindPetsByStatusInput,
   GetPetByIdInput,
+  AddPetInput,
+  DeletePetInput,
 } from '../domain/pet.schemas.js';
 
 export class PetHttpRepository implements PetRepositoryPort {

@@ -1,4 +1,5 @@
-import { runUseCase, type ToolOutput } from '../../../shared/domain/tool-module.port.js';
+import { runUseCase } from '@shared/application/run-use-case.js';
+import type { ToolOutput } from '@shared/domain/tool-module.port.js';
 import type { PetRepositoryPort } from '../domain/pet.repository.port.js';
 import type {
   FindPetsByStatusInput,

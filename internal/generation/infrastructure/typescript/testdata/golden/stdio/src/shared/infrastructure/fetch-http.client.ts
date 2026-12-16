@@ -3,7 +3,7 @@ import {
   type HttpClientPort,
   type HttpRequest,
   type HttpResponse,
-} from '../domain/http-client.port.js';
+} from '@shared/domain/http-client.port.js';
 
 export interface AuthSchemeConfig {
   readonly id: string;

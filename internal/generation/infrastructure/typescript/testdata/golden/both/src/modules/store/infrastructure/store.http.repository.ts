@@ -1,4 +1,4 @@
-import type { HttpClientPort } from '../../../shared/domain/http-client.port.js';
+import type { HttpClientPort } from '@shared/domain/http-client.port.js';
 import type { StoreRepositoryPort } from '../domain/store.repository.port.js';
 import type {
   GetInventoryInput,

@@ -22,13 +22,14 @@ var templatesFS embed.FS
 
 const (
 	staticRoot    = "templates/static"
-	stdioTemplate = "src/shared/infrastructure/mcp/stdio.transport.ts"
-	httpTemplate  = "src/shared/infrastructure/mcp/http.transport.ts"
+	stdioTemplate = "src/mcp/stdio.transport.ts"
+	httpTemplate  = "src/mcp/http.transport.ts"
 	irFileName    = "mcp-anything.ir.json"
 	// Versiones de dependencias del proyecto generado (alineadas con la plantilla de referencia).
 	sdkVersion        = "^1.32.2"
 	zodVersion        = "^4.6.7"
 	nodeTypesVersion  = "^24.19.5"
+	tscAliasVersion   = "^1.8.16"
 	tsxVersion        = "^4.23.16"
 	typescriptVersion = "^7.0.2"
 )
@@ -85,9 +86,10 @@ func (g *Generator) Generate(ctx context.Context, ir *shared.IR, opts domain.Gen
 		{"env.example.tmpl", ".env.example"},
 		{"README.md.tmpl", "README.md"},
 		{"index.ts.tmpl", "src/index.ts"},
-		{"config.ts.tmpl", "src/shared/infrastructure/config.ts"},
-		{"instructions.ts.tmpl", "src/shared/infrastructure/mcp/instructions.ts"},
-		{"server.factory.ts.tmpl", "src/shared/infrastructure/mcp/server.factory.ts"},
+		{"composition.ts.tmpl", "src/config/composition.ts"},
+		{"config.ts.tmpl", "src/config/config.ts"},
+		{"instructions.ts.tmpl", "src/mcp/instructions.ts"},
+		{"server.factory.ts.tmpl", "src/mcp/server.factory.ts"},
 	}
 	for _, r := range rendered {
 		content, err := render(r.tmpl, p)
@@ -185,7 +187,7 @@ type packageJSON struct {
 
 func renderPackageJSON(p *project) ([]byte, error) {
 	scripts := map[string]string{
-		"build":       "tsc -p tsconfig.json",
+		"build":       "tsc -p tsconfig.json && tsc-alias -p tsconfig.json",
 		"typecheck":   "tsc -p tsconfig.json --noEmit",
 		"start":       "node dist/index.js",
 		"dev":         "tsx src/index.ts",
@@ -210,6 +212,7 @@ func renderPackageJSON(p *project) ([]byte, error) {
 		},
 		DevDependencies: map[string]string{
 			"@types/node": nodeTypesVersion,
+			"tsc-alias":   tscAliasVersion,
 			"tsx":         tsxVersion,
 			"typescript":  typescriptVersion,
 		},

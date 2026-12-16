@@ -144,12 +144,15 @@ var commonFiles = []string{
 	"README.md",
 	"mcp-anything.ir.json",
 	"src/index.ts",
+	"src/config/composition.ts",
+	"src/config/config.ts",
+	"src/mcp/instructions.ts",
+	"src/mcp/server.factory.ts",
+	"src/mcp/tool-result.mapper.ts",
+	"src/shared/application/run-use-case.ts",
 	"src/shared/domain/http-client.port.ts",
 	"src/shared/domain/tool-module.port.ts",
-	"src/shared/infrastructure/config.ts",
 	"src/shared/infrastructure/fetch-http.client.ts",
-	"src/shared/infrastructure/mcp/instructions.ts",
-	"src/shared/infrastructure/mcp/server.factory.ts",
 	"src/modules/pet/domain/pet.schemas.ts",
 	"src/modules/pet/domain/pet.repository.port.ts",
 	"src/modules/pet/application/pet.use-cases.ts",
@@ -164,8 +167,8 @@ var commonFiles = []string{
 
 func TestStructure_FileListPerMode(t *testing.T) {
 	ir := loadReferenceIR(t)
-	stdioFile := "src/shared/infrastructure/mcp/stdio.transport.ts"
-	httpFile := "src/shared/infrastructure/mcp/http.transport.ts"
+	stdioFile := "src/mcp/stdio.transport.ts"
+	httpFile := "src/mcp/http.transport.ts"
 
 	cases := map[domain.TransportMode][]string{
 		domain.TransportBoth:  {stdioFile, httpFile},
@@ -228,7 +231,7 @@ func TestStructure_PackageJSON(t *testing.T) {
 				t.Errorf("metadata incorrecta: %+v", pkg)
 			}
 			wantScripts := map[string]string{
-				"build":       "tsc -p tsconfig.json",
+				"build":       "tsc -p tsconfig.json && tsc-alias -p tsconfig.json",
 				"typecheck":   "tsc -p tsconfig.json --noEmit",
 				"start":       "node dist/index.js",
 				"dev":         "tsx src/index.ts",
@@ -249,7 +252,7 @@ func TestStructure_PackageJSON(t *testing.T) {
 			if pkg.Deps["zod"] != "^4.6.7" || pkg.Deps["@modelcontextprotocol/sdk"] == "" {
 				t.Errorf("dependencies = %v", pkg.Deps)
 			}
-			if pkg.Dev["typescript"] == "" || pkg.Dev["tsx"] == "" || pkg.Dev["@types/node"] == "" {
+			if pkg.Dev["typescript"] == "" || pkg.Dev["tsc-alias"] == "" || pkg.Dev["tsx"] == "" || pkg.Dev["@types/node"] == "" {
 				t.Errorf("devDependencies = %v", pkg.Dev)
 			}
 		})
@@ -260,9 +263,10 @@ func TestStructure_TSConfigStrictNoDOM(t *testing.T) {
 	got := generate(t, loadReferenceIR(t), domain.TransportBoth, false)["tsconfig.json"]
 	var cfg struct {
 		CompilerOptions struct {
-			Lib    []string `json:"lib"`
-			Types  []string `json:"types"`
-			Strict bool     `json:"strict"`
+			Lib    []string            `json:"lib"`
+			Types  []string            `json:"types"`
+			Paths  map[string][]string `json:"paths"`
+			Strict bool                `json:"strict"`
 		} `json:"compilerOptions"`
 	}
 	if err := json.Unmarshal([]byte(got), &cfg); err != nil {
@@ -276,6 +280,18 @@ func TestStructure_TSConfigStrictNoDOM(t *testing.T) {
 	}
 	if len(cfg.CompilerOptions.Types) != 1 || cfg.CompilerOptions.Types[0] != "node" {
 		t.Errorf("types = %v, want [node]", cfg.CompilerOptions.Types)
+	}
+	if alias := cfg.CompilerOptions.Paths["@/*"]; len(alias) != 1 || alias[0] != "./src/*" {
+		t.Errorf("paths[@/*] = %v, want [./src/*]", alias)
+	}
+	if alias := cfg.CompilerOptions.Paths["@config/*"]; len(alias) != 1 || alias[0] != "./src/config/*" {
+		t.Errorf("paths[@config/*] = %v, want [./src/config/*]", alias)
+	}
+	if alias := cfg.CompilerOptions.Paths["@mcp/*"]; len(alias) != 1 || alias[0] != "./src/mcp/*" {
+		t.Errorf("paths[@mcp/*] = %v, want [./src/mcp/*]", alias)
+	}
+	if alias := cfg.CompilerOptions.Paths["@shared/*"]; len(alias) != 1 || alias[0] != "./src/shared/*" {
+		t.Errorf("paths[@shared/*] = %v, want [./src/shared/*]", alias)
 	}
 }
 
@@ -320,8 +336,8 @@ func TestStructure_InfrastructureSDKOnlyInMCPAdapters(t *testing.T) {
 			if !strings.Contains(line, "@modelcontextprotocol/sdk") {
 				continue
 			}
-			if !strings.Contains(path, "/infrastructure/") {
-				t.Errorf("%s importa el SDK MCP fuera de la infraestructura: %s", path, line)
+			if !strings.HasPrefix(path, "src/mcp/") && !strings.Contains(path, "/infrastructure/") {
+				t.Errorf("%s importa el SDK MCP fuera de src/mcp o la infraestructura: %s", path, line)
 			}
 		}
 	}
@@ -329,9 +345,9 @@ func TestStructure_InfrastructureSDKOnlyInMCPAdapters(t *testing.T) {
 
 func TestStructure_InstructionsAndServerFactory(t *testing.T) {
 	files := generate(t, loadReferenceIR(t), domain.TransportBoth, false)
-	requireContains(t, "instructions.ts", files["src/shared/infrastructure/mcp/instructions.ts"],
+	requireContains(t, "instructions.ts", files["src/mcp/instructions.ts"],
 		"export const SERVER_INSTRUCTIONS", "find_pets_by_status", "delete_pet", "].join('\\n');")
-	requireContains(t, "server.factory.ts", files["src/shared/infrastructure/mcp/server.factory.ts"],
+	requireContains(t, "server.factory.ts", files["src/mcp/server.factory.ts"],
 		"export function createMcpServer", "name: 'petstore-mini-mcp'",
 		"title: 'Petstore Mini MCP'", "websiteUrl: 'https://swagger.io'",
 		"instructions: SERVER_INSTRUCTIONS", "mod.register(server)")
@@ -340,12 +356,23 @@ func TestStructure_InstructionsAndServerFactory(t *testing.T) {
 func TestStructure_IndexWiring(t *testing.T) {
 	ir := loadReferenceIR(t)
 
-	both := generate(t, ir, domain.TransportBoth, false)["src/index.ts"]
+	bothFiles := generate(t, ir, domain.TransportBoth, false)
+	both := bothFiles["src/index.ts"]
 	requireContains(t, "index.ts(both)", both,
-		"import { startHttpServer }", "import { startStdioServer }",
+		"import { createApp } from '@config/composition.js';",
+		"import { loadConfig } from '@config/config.js';",
+		"import { startHttpServer } from '@mcp/http.transport.js';",
+		"import { startStdioServer } from '@mcp/stdio.transport.js';",
+		"const { buildServer } = createApp(config);",
+		"if (config.mcpTransport === 'http')", "await startStdioServer(buildServer);")
+	requireNotContains(t, "index.ts(both)", both, "PetMcpTools", "FetchHttpClient", "AUTH_SCHEMES")
+
+	composition := bothFiles["src/config/composition.ts"]
+	requireContains(t, "composition.ts(both)", composition,
+		"export function createApp(config: AppConfig)",
 		"const modules = [petModule, storeModule] as const;",
-		"if (config.mcpTransport === 'http')", "await startStdioServer(buildServer);",
-		"PetMcpTools(new PetUseCases(new PetHttpRepository(httpClient)))")
+		"PetMcpTools(new PetUseCases(new PetHttpRepository(httpClient)))",
+		"id: 'api_key',", "type: 'apiKey',", "in: 'header',", "paramName: 'api_key',", "envVar: 'PETSTORE_API_KEY',")
 
 	stdio := generate(t, ir, domain.TransportStdio, false)["src/index.ts"]
 	requireContains(t, "index.ts(stdio)", stdio, "import { startStdioServer }", "await startStdioServer(buildServer);")
@@ -354,21 +381,18 @@ func TestStructure_IndexWiring(t *testing.T) {
 	httpOnly := generate(t, ir, domain.TransportHTTP, false)["src/index.ts"]
 	requireContains(t, "index.ts(http)", httpOnly, "await startHttpServer(buildServer, {", "process.once('SIGTERM', shutdown);")
 	requireNotContains(t, "index.ts(http)", httpOnly, "startStdioServer", "config.mcpTransport")
-
-	requireContains(t, "index.ts(auth)", both,
-		"id: 'api_key',", "type: 'apiKey',", "in: 'header',", "paramName: 'api_key',", "envVar: 'PETSTORE_API_KEY',")
 }
 
 func TestStructure_ConfigPerMode(t *testing.T) {
 	ir := loadReferenceIR(t)
-	both := generate(t, ir, domain.TransportBoth, false)["src/shared/infrastructure/config.ts"]
+	both := generate(t, ir, domain.TransportBoth, false)["src/config/config.ts"]
 	requireContains(t, "config(both)", both, "MCP_TRANSPORT: z.enum(['stdio', 'http'])", "MCP_PORT", "PETSTORE_API_KEY: z.string().optional()")
 
-	stdio := generate(t, ir, domain.TransportStdio, false)["src/shared/infrastructure/config.ts"]
+	stdio := generate(t, ir, domain.TransportStdio, false)["src/config/config.ts"]
 	requireNotContains(t, "config(stdio)", stdio, "MCP_TRANSPORT", "MCP_PORT", "mcpHost")
 	requireContains(t, "config(stdio)", stdio, "PETSTORE_API_KEY: z.string().optional()")
 
-	httpOnly := generate(t, ir, domain.TransportHTTP, false)["src/shared/infrastructure/config.ts"]
+	httpOnly := generate(t, ir, domain.TransportHTTP, false)["src/config/config.ts"]
 	requireNotContains(t, "config(http)", httpOnly, "MCP_TRANSPORT")
 	requireContains(t, "config(http)", httpOnly, "MCP_PORT", "mcpPort: parsed.MCP_PORT")
 }
@@ -395,10 +419,15 @@ func TestStructure_ModuleContent(t *testing.T) {
 		"body: input.body,")
 
 	requireContains(t, "pet.mcp.tools.ts", files["src/modules/pet/infrastructure/pet.mcp.tools.ts"],
+		"import { toCallToolResult } from '@mcp/tool-result.mapper.js';",
 		"readonly group = 'pet';",
 		"server.registerTool(\n      'delete_pet',",
 		"destructiveHint: true,",
 		"await this.useCases.deletePet(args)")
+	requireNotContains(t, "pet.mcp.tools.ts", files["src/modules/pet/infrastructure/pet.mcp.tools.ts"],
+		"function toCallToolResult")
+	requireContains(t, "tool-result.mapper.ts", files["src/mcp/tool-result.mapper.ts"],
+		"export function toCallToolResult(output: ToolOutput): CallToolResult")
 }
 
 func TestStructure_EnvExampleListsAuth(t *testing.T) {
@@ -539,8 +568,8 @@ func TestEdgeCases_SyntheticIR(t *testing.T) {
 	files := generate(t, ir, domain.TransportBoth, false)
 
 	// Grupos con palabra reservada y con guion: nombres de carpeta y de clase seguros.
-	requireContains(t, "index.ts", files["src/index.ts"],
-		"import { ClassUseCases } from './modules/class/application/class.use-cases.js';",
+	requireContains(t, "composition.ts", files["src/config/composition.ts"],
+		"import { ClassUseCases } from '@/modules/class/application/class.use-cases.js';",
 		"const classModule = new ClassMcpTools(",
 		"const userProfileModule = new UserProfileMcpTools(",
 		"const healthModule = new HealthMcpTools(",
@@ -575,9 +604,9 @@ func TestEdgeCases_SyntheticIR(t *testing.T) {
 		"export const pingSchema = z.object({});")
 
 	// Auth: dos entradas, MY_TOKEN deduplicada en config y en .env.
-	index := files["src/index.ts"]
-	requireContains(t, "index.ts(auth)", index, "id: 'token',", "envVar: 'MY_TOKEN',", "id: 'basic',")
-	cfg := files["src/shared/infrastructure/config.ts"]
+	composition := files["src/config/composition.ts"]
+	requireContains(t, "composition.ts(auth)", composition, "id: 'token',", "envVar: 'MY_TOKEN',", "id: 'basic',")
+	cfg := files["src/config/config.ts"]
 	if n := strings.Count(cfg, "MY_TOKEN: z.string().optional()"); n != 1 {
 		t.Errorf("MY_TOKEN declarada %d veces, want 1", n)
 	}
@@ -588,16 +617,16 @@ func TestEdgeCases_SyntheticIR(t *testing.T) {
 	}
 
 	// Instructions multilínea y metadata desde el IR.
-	requireContains(t, "instructions.ts", files["src/shared/infrastructure/mcp/instructions.ts"],
+	requireContains(t, "instructions.ts", files["src/mcp/instructions.ts"],
 		"  'line one',", "  'line two',", "source: curated")
-	requireContains(t, "server.factory.ts", files["src/shared/infrastructure/mcp/server.factory.ts"],
+	requireContains(t, "server.factory.ts", files["src/mcp/server.factory.ts"],
 		"name: 'edge-mcp',", "version: '2.0.0',", "title: 'Edge MCP',")
 }
 
 func TestEdgeCases_NoWebsiteURLOmitsProperty(t *testing.T) {
 	ir := edgeIR(t)
 	files := generate(t, ir, domain.TransportStdio, false)
-	requireNotContains(t, "server.factory.ts", files["src/shared/infrastructure/mcp/server.factory.ts"], "websiteUrl: '")
+	requireNotContains(t, "server.factory.ts", files["src/mcp/server.factory.ts"], "websiteUrl: '")
 }
 
 func TestEdgeCases_EmptyToolsAndAuth(t *testing.T) {
@@ -610,8 +639,8 @@ func TestEdgeCases_EmptyToolsAndAuth(t *testing.T) {
 				t.Errorf("sin tools no debe generarse %s", path)
 			}
 		}
-		requireContains(t, "index.ts(empty)", files["src/index.ts"], "const modules = [] as const;", "const AUTH_SCHEMES: readonly AuthSchemeConfig[] = [\n];")
-		requireContains(t, "config.ts(empty)", files["src/shared/infrastructure/config.ts"], "authEnv: {\n    },")
+		requireContains(t, "composition.ts(empty)", files["src/config/composition.ts"], "const modules = [] as const;", "const AUTH_SCHEMES: readonly AuthSchemeConfig[] = [\n];")
+		requireContains(t, "config.ts(empty)", files["src/config/config.ts"], "authEnv: {\n    },")
 		requireContains(t, ".env.example(empty)", files[".env.example"], "# Autenticación")
 		requireNotContains(t, ".env.example(empty)", files[".env.example"], "usado por")
 	}

@@ -6,7 +6,7 @@ const envSchema = z.object({
   MCP_TRANSPORT: z.enum(['stdio', 'http']).default('stdio'),
   MCP_HOST: z.string().min(1).default('127.0.0.1'),
   MCP_PORT: z.coerce.number().int().min(0).max(65_535).default(3001),
-  // AuthScheme: api_key (apiKey en header "api_key")
+  // Credencial de autenticación inyectada por entorno (nunca embebida).
   PETSTORE_API_KEY: z.string().optional(),
 });
 

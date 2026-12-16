@@ -1,6 +1,8 @@
-import type { HttpClientPort } from '../../../shared/domain/http-client.port.js';
+import type { HttpClientPort } from '@shared/domain/http-client.port.js';
 import type { StoreRepositoryPort } from '../domain/store.repository.port.js';
-import type { GetInventoryInput } from '../domain/store.schemas.js';
+import type {
+  GetInventoryInput,
+} from '../domain/store.schemas.js';
 
 export class StoreHttpRepository implements StoreRepositoryPort {
   constructor(private readonly http: HttpClientPort) {}

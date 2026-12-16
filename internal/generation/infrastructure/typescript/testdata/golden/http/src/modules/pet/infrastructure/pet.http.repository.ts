@@ -1,4 +1,4 @@
-import type { HttpClientPort } from '../../../shared/domain/http-client.port.js';
+import type { HttpClientPort } from '@shared/domain/http-client.port.js';
 import type { PetRepositoryPort } from '../domain/pet.repository.port.js';
 import type {
   FindPetsByStatusInput,

@@ -1,10 +1,11 @@
-import { runUseCase, type ToolOutput } from '../../../shared/domain/tool-module.port.js';
+import { runUseCase } from '@shared/application/run-use-case.js';
+import type { ToolOutput } from '@shared/domain/tool-module.port.js';
 import type { PetRepositoryPort } from '../domain/pet.repository.port.js';
 import type {
-  AddPetInput,
-  DeletePetInput,
   FindPetsByStatusInput,
   GetPetByIdInput,
+  AddPetInput,
+  DeletePetInput,
 } from '../domain/pet.schemas.js';
 
 /**

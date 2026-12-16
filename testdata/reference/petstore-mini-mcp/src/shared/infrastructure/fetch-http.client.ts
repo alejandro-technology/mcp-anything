@@ -3,7 +3,7 @@ import {
   type HttpClientPort,
   type HttpRequest,
   type HttpResponse,
-} from '../domain/http-client.port.js';
+} from '@shared/domain/http-client.port.js';
 
 export interface AuthSchemeConfig {
   readonly id: string;
@@ -47,7 +47,23 @@ export class FetchHttpClient implements HttpClientPort {
         if (value === undefined || value === null) continue;
         if (Array.isArray(value)) {
           for (const item of value) {
-            url.searchParams.append(key, String(item));
+            if (item === undefined || item === null) continue;
+            url.searchParams.append(key, typeof item === 'object' ? JSON.stringify(item) : String(item));
+          }
+        } else if (typeof value === 'object') {
+          for (const [nestedKey, nestedValue] of Object.entries(value as Record<string, unknown>)) {
+            if (nestedValue === undefined || nestedValue === null) continue;
+            if (Array.isArray(nestedValue)) {
+              for (const item of nestedValue) {
+                if (item === undefined || item === null) continue;
+                url.searchParams.append(nestedKey, typeof item === 'object' ? JSON.stringify(item) : String(item));
+              }
+            } else {
+              url.searchParams.set(
+                nestedKey,
+                typeof nestedValue === 'object' ? JSON.stringify(nestedValue) : String(nestedValue),
+              );
+            }
           }
         } else {
           url.searchParams.set(key, String(value));
@@ -61,9 +77,8 @@ export class FetchHttpClient implements HttpClientPort {
     }
     if (req.headers) {
       for (const [key, value] of Object.entries(req.headers)) {
-        if (value !== undefined) {
-          headers.set(key, String(value));
-        }
+        if (value === undefined || value === null) continue;
+        headers.set(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
       }
     }
 

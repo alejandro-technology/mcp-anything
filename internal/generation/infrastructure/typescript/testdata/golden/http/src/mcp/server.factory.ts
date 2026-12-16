@@ -1,5 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { McpToolModule } from '../../domain/tool-module.port.js';
+import type { McpToolModule } from '@shared/domain/tool-module.port.js';
 import { SERVER_INSTRUCTIONS } from './instructions.js';
 
 export interface ServerMetadata {
