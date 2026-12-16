@@ -1,30 +1,130 @@
+<div align="center">
+
+<img src="docs/assets/logo.svg" alt="Mcp-Anything logo" width="96" />
+
 # Mcp-Anything
 
-**Turn any HTTP API into a production-ready TypeScript MCP server in seconds — with Clean Architecture, dual transport (`stdio` + Streamable HTTP), and zero vendor lock-in.**
+### Your backend → a production-ready MCP server. **No Swagger required.**
+
+Point it at a **NestJS, Express, Fastify, Hono or Go** codebase — or any OpenAPI / Swagger spec or live URL —<br/>
+and get a strictly-typed **TypeScript MCP server** with Clean Architecture, `stdio` + Streamable HTTP,<br/>
+and an end-to-end verification step. One Go binary. MIT.
 
 [![CI](https://github.com/alejandro-technology/mcp-anything/actions/workflows/ci.yml/badge.svg)](https://github.com/alejandro-technology/mcp-anything/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/alejandro-technology/mcp-anything?color=8A2BE2)](https://github.com/alejandro-technology/mcp-anything/releases)
+[![Go Report Card](https://goreportcard.com/badge/github.com/alejandro-technology/mcp-anything)](https://goreportcard.com/report/github.com/alejandro-technology/mcp-anything)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Go](https://img.shields.io/badge/CLI-Go%201.23+-00ADD8.svg)](go.mod)
-[![Output](https://img.shields.io/badge/Output-TypeScript%20%2B%20MCP%20SDK-3178C6.svg)](testdata/reference/petstore-mini-mcp)
+[![MCP](https://img.shields.io/badge/MCP-stdio%20%7C%20Streamable%20HTTP-000)](https://modelcontextprotocol.io)
+
+<!-- Demo GIF: record with `vhs docs/demo.tape` (and docs/demo-light.tape), then uncomment.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo-dark.gif">
+  <img alt="mcp-anything generating an MCP server from a NestJS project without Swagger and verifying it" src="docs/assets/demo-light.gif" width="820">
+</picture>
+-->
+
+[Quick Start](#quick-start) · [Why](#why-mcp-anything) · [Comparison](#how-is-it-different) · [Sources](#supported-sources) · [Commands](#commands--key-flags) · [Roadmap](#roadmap)
+
+</div>
+
+---
+
+## Quick Start
+
+```bash
+# Install (macOS / Linux) — Windows & other options: see Installation below
+curl -fsSL https://raw.githubusercontent.com/alejandro-technology/mcp-anything/main/install.sh | sh
+
+# From your backend source code — no OpenAPI needed
+mcp-anything generate --local ./my-nest-api --out ./my-api-mcp
+
+# …or from any live API (auto-discovers OpenAPI behind Swagger UI / Redoc / Scalar)
+mcp-anything generate --http https://petstore3.swagger.io/api/v3 --out ./petstore-mcp
+
+# Type-check, build and run a real MCP handshake over stdio and Streamable HTTP
+mcp-anything verify ./my-api-mcp
+```
 
 ---
 
 ## Why Mcp-Anything?
 
-Connecting existing REST APIs to AI agents (Antigravity, Cursor, Claude Desktop, or remote agent platforms) usually means writing repetitive boilerplate — or settling for fragile, single-file auto-generated wrappers that dump raw endpoints into the LLM context.
+### 1. 🔍 Works from source code, not just specs
 
-**Mcp-Anything** is a 100% Open Source (**MIT**), deterministic CLI built in Go that compiles any HTTP API — from a **live URL**, an **OpenAPI / Swagger spec (JSON or YAML)**, or **local JS/TS & Go source code** — into a clean, maintainable, strongly-typed **Model Context Protocol (MCP)** server in TypeScript.
+Most MCP generators assume you already have a clean OpenAPI document. Most real backends don't.
+Mcp-Anything ships **pure-Go static analyzers for 9 frameworks** — **NestJS, Express, Fastify, Hono** (JS/TS) and **`net/http`, Gin, Echo, Fiber, Chi** (Go) — that read routes, DTOs, validators and doc comments directly from your code. No Node, no CGo, no running server. Have a spec instead? `--spec` and `--http` cover OpenAPI 3.0/3.1 and Swagger 2.0 in JSON or YAML.
 
-### Built for Teams & AI Agents Alike
+### 2. 🏗️ Code you'd actually commit
 
-- **Production Clean Architecture Out of the Box** — No monolithic dumps. Every generated MCP server is organized into feature modules (`domain/`, `application/`, `infrastructure/`) with strict TypeScript, Zod validation, and native Node `>= 20` `fetch`.
-- **Dual Transport from Day 1 (`stdio` + Streamable HTTP)** — Run locally in your IDE over `stdio`, or deploy remotely in containers over **Streamable HTTP** (`/mcp`) by flipping a single environment variable (`MCP_TRANSPORT=http`).
-- **Static Source Analysis Without Swagger (`--local`)** — Pure-Go AST analyzers for **9 frameworks** across **JS/TS** (`NestJS`, `Express`, `Fastify`, `Hono`) and **Go** (`net/http` Go 1.22+, `Gin`, `Echo`, `Fiber`, `Chi`) — zero Node/CGo runtime required during scanning.
-- **LLM-First Tool Design** — Normalized `snake_case` tool names, explicit MCP safety annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`), route filtering (`--read-only`, `--include`, `--exclude`), and global **`McpServer` `instructions`** that guide models on how to use your API safely.
-- **Agent-First Workflow & Incremental `sync`** — Fully deterministic with `--json` output, canonical IR (`mcp-anything.ir.json`), official Agent Skill ([`skills/mcp-anything/SKILL.md`](skills/mcp-anything/SKILL.md)), and `mcp-anything sync` to evolve APIs while preserving human/agent-curated descriptions, instructions, annotations, and auth env vars.
-- **Built-in Verification & Inspector DX** — Validate every generated server end-to-end (`tsc --noEmit`, `tsc`, plus live `stdio` & Streamable HTTP handshakes) and test interactively with `npm run dev:inspect` using the official MCP Inspector.
-- **Zero Embedded Secrets** — All authentication (`Bearer`, `API Key`, `Basic`, custom headers) is wired through environment variables documented in `.env.example`.
-- **Minimal Dependencies, Maximum Extensibility** — The Go CLI uses only the standard library plus `gopkg.in/yaml.v3`. Adding future `--local` frameworks (Django, .NET, FastAPI, Spring Boot) requires implementing a single pluggable `FrameworkAnalyzer`.
+Not a 3,000-line `index.ts`. Every server is split into feature modules (`domain/` · `application/` · `infrastructure/`) with strict TypeScript, Zod validation, native `fetch`, explicit MCP safety annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`) and secrets only via `.env`. Then `mcp-anything verify` proves it compiles **and** answers a real `initialize` + `tools/list` handshake on both transports.
+
+### 3. 🤖 Built for agents to drive — and to evolve
+
+Deterministic `--json` output, a canonical IR (`mcp-anything.ir.json`) and an [official Agent Skill](skills/mcp-anything/SKILL.md): your coding agent scans the API, rewrites tool descriptions and the server-wide `instructions`, and regenerates. When the API changes, `mcp-anything sync` merges new routes **without losing curated text**. No LLM API key required.
+
+---
+
+## From Code to Tool
+
+Real output from [`testdata/nestjs/01-basic-crud`](testdata/nestjs/01-basic-crud) — a NestJS API with **no Swagger setup**:
+
+<table>
+<tr><th>Your NestJS controller</th><th>Generated MCP tool</th></tr>
+<tr><td>
+
+```ts
+@Controller('users')
+export class UsersController {
+  // ...
+  @Delete(':id')
+  remove(@Param('id') id: string) {
+    return { id };
+  }
+}
+```
+
+</td><td>
+
+```ts
+server.registerTool(
+  'users_remove',
+  {
+    title: 'DELETE /users/{id}',
+    inputSchema: usersRemoveSchema, // z.object({ id: z.string() })
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+    },
+  },
+  async (args) => toCallToolResult(await this.useCases.usersRemove(args)),
+);
+```
+
+</td></tr>
+</table>
+
+The generated server also tells the model, in its `initialize` instructions, to ask for confirmation before calling destructive tools like `users_remove`.
+
+---
+
+## How Is It Different?
+
+| | **Mcp-Anything** | OpenAPI → MCP generators¹ | Runtime OpenAPI proxies² | Commercial platforms³ |
+| :--- | :---: | :---: | :---: | :---: |
+| Works **without** an OpenAPI spec (source analysis) | ✅ 9 frameworks | ❌ | ❌ | ❌ |
+| Finds the spec behind Swagger UI / Redoc / Scalar pages | ✅ | ➖ | ➖ | ➖ |
+| Generated code you own & extend | ✅ | ✅ | ❌ | ✅ |
+| Modular Clean Architecture output | ✅ | ❌ | — | ➖ |
+| Incremental `sync` preserving curated descriptions | ✅ | ❌ | — | ✅ |
+| Built-in verify (`tsc` + live MCP handshake) | ✅ | ❌ | — | ➖ |
+| Agent Skill + deterministic `--json` | ✅ | ❌ | ❌ | ➖ |
+| Edge targets (Cloudflare Workers) | 🔜 | ✅ | ➖ | ✅ |
+| Open source | ✅ MIT | ✅ | ✅ | ❌ |
+
+<sub>¹ e.g. `openapi-mcp-generator`, `openapi-mcp-codegen` · ² e.g. `FastMCP.from_openapi`, AWS Labs `openapi-mcp-server`, `mcp-openapi-proxy` · ³ e.g. Speakeasy, Stainless. Based on public documentation as of December 2026 — corrections welcome via PR. ✅ yes · ➖ partial / varies · ❌ no · — not applicable · 🔜 on the roadmap</sub>
+
+> **When to pick something else:** if you only need a throw-away bridge to a third-party spec, a runtime proxy is quicker to set up. If you need managed hosting with OAuth and per-tool RBAC, look at the commercial platforms.
 
 ---
 
@@ -56,7 +156,7 @@ flowchart TD
 
 ---
 
-## Installation & Quick Start
+## Installation
 
 ### Install or Update (Prebuilt Binaries)
 
