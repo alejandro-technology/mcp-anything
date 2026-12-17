@@ -44,7 +44,7 @@ import (
 )
 
 // version se sobrescribe en build con -ldflags "-X main.version=...".
-var version = "0.2.0-dev"
+var version = "0.3.0-dev"
 
 // Códigos de salida deterministas (contrato Agent-First / CI).
 const (

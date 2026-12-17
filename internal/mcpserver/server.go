@@ -45,7 +45,7 @@ type Dependencies struct {
 func NewServer(deps Dependencies) *mcp.Server {
 	ver := strings.TrimSpace(deps.Version)
 	if ver == "" {
-		ver = "0.2.0-dev"
+		ver = "0.3.0-dev"
 	}
 
 	server := mcp.NewServer(
