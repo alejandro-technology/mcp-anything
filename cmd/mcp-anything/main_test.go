@@ -318,3 +318,58 @@ func TestCLI_MCPFlagsAndHelp(t *testing.T) {
 		}
 	})
 }
+
+func TestCLI_SetupSkillAndMCP(t *testing.T) {
+	app := newDefaultApp()
+
+	t.Run("setup help", func(t *testing.T) {
+		var out, errBuf bytes.Buffer
+		code := run(context.Background(), app, []string{"setup", "--help"}, &out, &errBuf)
+		if code != exitOK {
+			t.Fatalf("setup --help: code=%d stderr=%s", code, errBuf.String())
+		}
+		if !strings.Contains(out.String(), "skill") || !strings.Contains(out.String(), "antigravity") {
+			t.Fatalf("unexpected setup help: %s", out.String())
+		}
+	})
+
+	t.Run("setup skill dry-run json", func(t *testing.T) {
+		target := filepath.Join(t.TempDir(), "SKILL.md")
+		var out, errBuf bytes.Buffer
+		code := run(context.Background(), app, []string{"setup", "skill", "--path", target, "--dry-run", "--json"}, &out, &errBuf)
+		if code != exitOK {
+			t.Fatalf("setup skill failed: code=%d stdout=%s stderr=%s", code, out.String(), errBuf.String())
+		}
+		var payload setupSkillJSON
+		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+			t.Fatalf("decode setup skill json: %v (%s)", err, out.String())
+		}
+		if !payload.OK || payload.Result.Status != "would_create" {
+			t.Fatalf("unexpected setup skill payload: %+v", payload)
+		}
+	})
+
+	t.Run("setup mcp dry-run json", func(t *testing.T) {
+		target := filepath.Join(t.TempDir(), "mcp_config.json")
+		var out, errBuf bytes.Buffer
+		code := run(context.Background(), app, []string{"setup", "mcp", "--client", "antigravity", "--path", target, "--dry-run", "--json"}, &out, &errBuf)
+		if code != exitOK {
+			t.Fatalf("setup mcp failed: code=%d stdout=%s stderr=%s", code, out.String(), errBuf.String())
+		}
+		var payload setupMCPJSON
+		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+			t.Fatalf("decode setup mcp json: %v (%s)", err, out.String())
+		}
+		if !payload.OK || !payload.Result.RestartRequired || !strings.Contains(payload.Result.Preview, `"mcpServers"`) {
+			t.Fatalf("unexpected setup mcp payload: %+v", payload)
+		}
+	})
+
+	t.Run("setup mcp missing client", func(t *testing.T) {
+		var out, errBuf bytes.Buffer
+		code := run(context.Background(), app, []string{"setup", "mcp"}, &out, &errBuf)
+		if code != exitInvalidInput {
+			t.Fatalf("expected exitInvalidInput, got %d", code)
+		}
+	})
+}

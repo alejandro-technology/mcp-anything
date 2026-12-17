@@ -269,6 +269,8 @@ my-api-mcp/
 | `mcp-anything sync` | Re-scan an evolving API and merge updates into an existing `--ir` while preserving curated fields (optionally regenerating `--out`). |
 | `mcp-anything verify <dir>` | Run `tsc --noEmit`, `tsc`, and real MCP `initialize` + `tools/list` handshakes over `stdio` and Streamable HTTP. |
 | `mcp-anything mcp` | Start the built-in official MCP server (`stdio` or Streamable HTTP) exposing `scan_api`, `inspect_ir`, `curate_ir`, `generate_mcp`, `sync_api`, `verify_mcp`, and `version`. |
+| `mcp-anything setup skill` | Install the embedded official Agent Skill (`SKILL.md`) locally in a project (`--local`) or globally (`--global`). |
+| `mcp-anything setup mcp` | Register `mcp-anything` as an MCP server via non-destructive merge for `antigravity`, `claude-code`, `claude-desktop`, `codex`, `opencode`, or `vscode` (`--dry-run` supported). |
 | `mcp-anything version` | Print CLI and IR schema versions. |
 
 | Flag | Description | Default |

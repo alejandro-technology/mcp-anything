@@ -41,7 +41,21 @@ Recommended MCP tool sequence: `scan_api` → `inspect_ir(only_synthesized=true)
 
 ### Configure the `mcp-anything` MCP server
 
-Over `stdio` (e.g. `mcp_config.json`):
+Run the built-in setup command to register `mcp-anything` in your client with a non-destructive merge (then restart or reload your client to activate it):
+
+```bash
+# Supported clients: antigravity | claude-code | claude-desktop | codex | opencode | vscode
+mcp-anything setup mcp --client antigravity
+mcp-anything setup mcp --client claude-code --local   # or --global
+mcp-anything setup mcp --client vscode                # writes .vscode/mcp.json by default
+mcp-anything setup mcp --client codex --dry-run       # preview without writing
+
+# Install the official skill offline (local project or global HOME)
+mcp-anything setup skill --local
+mcp-anything setup skill --global
+```
+
+Or configure manually over `stdio` (e.g. `mcp_config.json`):
 
 ```json
 {
@@ -121,8 +135,8 @@ It reports a deterministic diff (`added`, `updated`, `removed`, `preservedCurate
 
 Each tool has `summary`, `description`, and `descriptionSource`. The source values are `spec`, `jsdoc`, `synthesized`, and `curated`.
 
-- `synthesized` means the CLI inferred a description from route/method/schema data. Improve weak or ambiguous text with a concise, agent-facing description that states what the tool does, when to use it, important constraints, and side effects.
-- When you author or materially rewrite a tool description, change `"descriptionSource": "synthesized"` to `"descriptionSource": "curated"` (or from another generated source to `curated`).
+- `synthesized` means the CLI inferred a description (and often a raw `METHOD /path` `summary` like `DELETE /api/v1/brands/{id}`) from route/method/schema data. Improve both `summary` (which is emitted as the MCP tool's visible `title` in clients like MCP Inspector — use a concise human-friendly title like `"Delete brand"`) and `description` (a concise agent-facing explanation of what the tool does, when to use it, important constraints, and side effects).
+- When you author or materially rewrite a tool's `summary` or `description`, change `"descriptionSource": "synthesized"` to `"descriptionSource": "curated"` (automatic when using `curate_ir`).
 - Keep the tool `name` in snake_case and unchanged unless you are intentionally curating a collision; preserve `group`, `http`, `inputSchema`, and `paramBindings` so the generated Zod/HTTP layer stays valid.
 - Make destructive or side-effecting behavior explicit in the description and in `annotations`.
 

@@ -6,7 +6,7 @@ Guía operativa para agentes de IA y contribuidores en `github.com/alejandro-tec
 
 ## 1. Contexto
 
-- **Qué es:** CLI determinista en Go (*Agent-First*, sin API keys de LLM) que genera servidores MCP en TypeScript con Clean Architecture modular desde `--http <url>`, `--spec <file|url>`, `--local <dir>` o `--from-ir <ir.json>`. Comandos: `scan`, `generate`, `sync`, `verify`, `mcp`, `version`.
+- **Qué es:** CLI determinista en Go (*Agent-First*, sin API keys de LLM) que genera servidores MCP en TypeScript con Clean Architecture modular desde `--http <url>`, `--spec <file|url>`, `--local <dir>` o `--from-ir <ir.json>`. Comandos: `scan`, `generate`, `sync`, `verify`, `mcp`, `setup`, `version`.
 - **Estado:** Fases 0–3 completas (v1) según `../PLAN.md` y `README.md`.
 - **Fuentes de diseño (no rehacer la arquitectura):**
   - `../PLAN.md` — fases y decisiones cerradas.
@@ -18,7 +18,7 @@ Guía operativa para agentes de IA y contribuidores en `github.com/alejandro-tec
 
 ## 2. Arquitectura CLI Go (`cmd/`, `internal/`)
 
-- Módulos: `internal/{discovery,curation,generation,verification}/{domain,application,infrastructure}` + `internal/shared/domain` + `internal/mcpserver` (servidor MCP oficial sobre `github.com/modelcontextprotocol/go-sdk/mcp`).
+- Módulos: `internal/{discovery,curation,generation,verification}/{domain,application,infrastructure}` + `internal/shared/domain` + `internal/mcpserver` (servidor MCP oficial sobre `github.com/modelcontextprotocol/go-sdk/mcp`) + `internal/setup` (`setup skill` con `skills/embed.go` y `setup mcp` para clientes soportados).
 - Regla de dependencias: `domain/` solo stdlib e `internal/shared/domain`; `application/` solo puertos de `domain/` y `shared/domain`; `infrastructure/` implementa adaptadores; `internal/mcpserver/` actúa como adaptador de entrada sobre los casos de uso.
 - **Dependencias externas:** stdlib + `gopkg.in/yaml.v3` + `github.com/modelcontextprotocol/go-sdk` (SDK oficial de MCP en Go para `mcp-anything mcp`). No añadir dependencias innecesarias a `go.mod`.
 - **Composition root:** `cmd/mcp-anything/main.go` (`newDefaultApp`, `run`). Ahí se registran adaptadores y se definen los códigos de salida deterministas 0–7 (`exitOK`…`exitVerification`).

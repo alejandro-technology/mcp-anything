@@ -140,6 +140,8 @@ func run(ctx context.Context, app *cliApp, args []string, stdout, stderr io.Writ
 		return app.runVerify(ctx, args[1:], stdout, stderr)
 	case "mcp":
 		return app.runMCP(ctx, args[1:], stdout, stderr)
+	case "setup":
+		return runSetup(args[1:], stdout, stderr)
 	case "help", "--help", "-h":
 		usage(stdout)
 		return exitOK
@@ -1072,6 +1074,7 @@ Comandos:
   sync       Actualiza un IR existente preservando curaciones (y opcionalmente re-genera)
   verify     Verifica un proyecto MCP generado (tsc --noEmit + handshake stdio/HTTP)
   mcp        Inicia el servidor MCP oficial de mcp-anything (stdio o Streamable HTTP)
+  setup      Instala la skill oficial (local/global) o configura el servidor MCP en tu cliente
   version    Muestra la versión de la CLI y del IR
 
 Usa "mcp-anything <comando> --help" para ver los flags de cada comando.

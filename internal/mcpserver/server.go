@@ -434,7 +434,7 @@ type toolAnnotationsPatch struct {
 
 type toolPatch struct {
 	Name        string                `json:"name" jsonschema:"Exact snake_case tool name in the IR to update"`
-	Summary     *string               `json:"summary,omitempty" jsonschema:"Short one-line summary for the tool"`
+	Summary     *string               `json:"summary,omitempty" jsonschema:"Short human-friendly title emitted as the MCP tool's visible 'title' (replace raw 'METHOD /path' fallbacks like 'DELETE /api/v1/brands/{id}' with concise titles like 'Delete brand')"`
 	Description *string               `json:"description,omitempty" jsonschema:"Agent-facing tool description (automatically sets descriptionSource='curated')"`
 	Deprecated  *bool                 `json:"deprecated,omitempty" jsonschema:"Whether this tool is deprecated"`
 	Annotations *toolAnnotationsPatch `json:"annotations,omitempty" jsonschema:"Optional MCP annotation overrides"`
