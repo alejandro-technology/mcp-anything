@@ -168,7 +168,7 @@ The installer downloads the latest [GitHub Release](https://github.com/alejandro
 curl -fsSL https://raw.githubusercontent.com/alejandro-technology/mcp-anything/main/install.sh | sh
 ```
 
-*(Installs to `~/.local/bin` by default; override with `INSTALL_DIR=/usr/local/bin` or pin a version with `VERSION=v0.3.0`.)*
+*(Installs to `~/.local/bin` by default; override with `INSTALL_DIR=/usr/local/bin` or pin a version with `VERSION=v0.3.1`.)*
 
 **Windows (PowerShell):**
 
