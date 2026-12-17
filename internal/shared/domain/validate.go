@@ -100,7 +100,7 @@ func (v *validator) validateSource(s SourceInfo) {
 	}
 	v.required("/source/location", s.Location)
 	if !s.SpecFormat.Valid() {
-		v.errf(CodeInvalidValue, "/source/specFormat", "specFormat %q desconocido (openapi-3.0 | openapi-3.1 | swagger-2.0 | nestjs-ast | ts-ast | go-ast)", s.SpecFormat)
+		v.errf(CodeInvalidValue, "/source/specFormat", "specFormat %q desconocido (openapi-3.0 | openapi-3.1 | swagger-2.0 | nestjs-ast | ts-ast | go-ast | csharp-ast | java-ast)", s.SpecFormat)
 	}
 	if s.Framework != "" && !FrameworkPattern.MatchString(s.Framework) {
 		v.errf(CodeInvalidFormat, "/source/framework", "framework %q debe ser un slug en minúsculas", s.Framework)
@@ -115,7 +115,7 @@ func (v *validator) validateSource(s SourceInfo) {
 		}
 	case s.Type == SourceLocal:
 		if s.SpecFormat != "" && s.SpecFormat.Valid() && !s.SpecFormat.IsAST() {
-			v.errf(CodeInvalidValue, "/source/specFormat", "una fuente local requiere un specFormat AST (ts-ast | go-ast | nestjs-ast), recibido %q", s.SpecFormat)
+			v.errf(CodeInvalidValue, "/source/specFormat", "una fuente local requiere un specFormat AST (ts-ast | go-ast | csharp-ast | java-ast | nestjs-ast), recibido %q", s.SpecFormat)
 		}
 		if strings.TrimSpace(s.Framework) == "" {
 			v.errf(CodeRequired, "/source/framework", "una fuente local requiere indicar framework")

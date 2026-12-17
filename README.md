@@ -153,6 +153,8 @@ flowchart TD
 | **Local / Remote Spec** | `--spec <file\|url>` | Direct OpenAPI 3.0/3.1 and Swagger 2.0 parsing (JSON & YAML via `gopkg.in/yaml.v3`) with local `$ref` resolution and cycle protection. |
 | **JS/TS Source Code** | `--local <dir>` | **NestJS** (`@Controller`, DTOs, `class-validator`, `@nestjs/swagger`), **Express** (`Router`, Zod/TS), **Fastify** (`route`, `register`, JSON Schema), **Hono** (`basePath`, `route`, `zValidator`, `bearerAuth`). |
 | **Go Source Code** | `--local <dir>` | **`net/http`** (`http.ServeMux` Go 1.22+), **Gin** (`Group`, `ShouldBind*`), **Echo** (`Group`, `Bind`), **Fiber** (`Group`, `BodyParser`/`QueryParser`), **Chi** (`Route`, `Mount`, `URLParam`). |
+| **C# Source Code** | `--local <dir>` | **ASP.NET Core** (`[ApiController]`, `[HttpGet]`..`[HttpDelete]`, Minimal APIs `MapGroup`/`Map*`, records, DataAnnotations, `[Authorize]`). |
+| **Java Source Code** | `--local <dir>` | **Spring Boot / MVC** (`@RestController`, `@RequestMapping`, `@GetMapping`..`@DeleteMapping`, records/POJOs, Jakarta Validation, `@PreAuthorize`). |
 
 ---
 

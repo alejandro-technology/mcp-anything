@@ -97,6 +97,22 @@ func TestIntegration_Offline_AllPhase3Frameworks(t *testing.T) {
 			wantGroups:     []string{"projects", "health"},
 			wantAuth:       true,
 		},
+		{
+			fixtureDir:     "aspnet",
+			wantFramework:  "aspnet",
+			wantSpecFormat: shared.SpecCSharpAST,
+			wantMinTools:   8,
+			wantGroups:     []string{"orders", "customers", "health"},
+			wantAuth:       true,
+		},
+		{
+			fixtureDir:     "spring",
+			wantFramework:  "spring",
+			wantSpecFormat: shared.SpecJavaAST,
+			wantMinTools:   6,
+			wantGroups:     []string{"products", "health"},
+			wantAuth:       true,
+		},
 	}
 
 	app := newDefaultApp()
@@ -264,6 +280,40 @@ export class PingController {
 			t.Fatalf("expected framework_not_detected, got %+v", env)
 		}
 	})
+
+	t.Run("non-web C# console project is not falsely captured by aspnet", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "ConsoleApp.csproj"), []byte(`<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "Program.cs"), []byte(`Console.WriteLine("hi");`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var out, errBuf bytes.Buffer
+		code := run(context.Background(), app, []string{
+			"scan", "--local", dir, "--out", filepath.Join(t.TempDir(), "ir.json"), "--json",
+		}, &out, &errBuf)
+		if code != exitDiscovery {
+			t.Fatalf("expected exitDiscovery (%d), got %d (out=%s err=%s)", exitDiscovery, code, out.String(), errBuf.String())
+		}
+	})
+
+	t.Run("non-spring Java project is not falsely captured by spring", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "pom.xml"), []byte(`<project><artifactId>plain-java</artifactId></project>`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "Main.java"), []byte(`public class Main { public static void main(String[] args) {} }`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var out, errBuf bytes.Buffer
+		code := run(context.Background(), app, []string{
+			"scan", "--local", dir, "--out", filepath.Join(t.TempDir(), "ir.json"), "--json",
+		}, &out, &errBuf)
+		if code != exitDiscovery {
+			t.Fatalf("expected exitDiscovery (%d), got %d (out=%s err=%s)", exitDiscovery, code, out.String(), errBuf.String())
+		}
+	})
 }
 
 // TestIntegration_Offline_Phase3_ToolsCall valida llamadas reales tools/call
@@ -284,6 +334,12 @@ func TestIntegration_Offline_Phase3_ToolsCall(t *testing.T) {
 		gotHonoBody     map[string]any
 		gotStdlibBody   map[string]any
 		gotStdlibUserID string
+		gotAspNetBody   map[string]any
+		gotAspNetAuth   string
+		gotAspNetTenant string
+		gotSpringBody   map[string]any
+		gotSpringAuth   string
+		gotSpringTenant string
 	)
 
 	apiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -328,15 +384,21 @@ func TestIntegration_Offline_Phase3_ToolsCall(t *testing.T) {
 			gotGinTenant = r.Header.Get("X-Tenant-Id")
 			mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": "ord-99", "tenant": r.Header.Get("X-Tenant-Id")})
+		// Gin & ASP.NET Core shared POST /api/v1/orders route
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/orders":
-			if r.Header.Get("Authorization") != "Bearer gin-token" {
+			auth := r.Header.Get("Authorization")
+			if auth != "Bearer gin-token" && auth != "Bearer aspnet-token" {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			mu.Lock()
-			gotGinBody = body
+			if auth == "Bearer aspnet-token" {
+				gotAspNetBody = body
+			} else {
+				gotGinBody = body
+			}
 			mu.Unlock()
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(body)
@@ -356,6 +418,34 @@ func TestIntegration_Offline_Phase3_ToolsCall(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			mu.Lock()
 			gotStdlibBody = body
+			mu.Unlock()
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(body)
+
+		// ASP.NET Core routes
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/orders/550e8400-e29b-41d4-a716-446655440055":
+			mu.Lock()
+			gotAspNetAuth = r.Header.Get("Authorization")
+			gotAspNetTenant = r.Header.Get("X-Tenant-Id")
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "550e8400-e29b-41d4-a716-446655440055", "tenant": r.Header.Get("X-Tenant-Id")})
+
+		// Spring Boot routes
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/products/550e8400-e29b-41d4-a716-446655440077":
+			mu.Lock()
+			gotSpringAuth = r.Header.Get("Authorization")
+			gotSpringTenant = r.Header.Get("X-Tenant-Id")
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "550e8400-e29b-41d4-a716-446655440077", "tenant": r.Header.Get("X-Tenant-Id")})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/products":
+			if r.Header.Get("Authorization") != "Bearer spring-token" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			gotSpringBody = body
 			mu.Unlock()
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(body)
@@ -485,6 +575,56 @@ func TestIntegration_Offline_Phase3_ToolsCall(t *testing.T) {
 		}
 	})
 
+	t.Run("aspnet stdio tools/call", func(t *testing.T) {
+		outDir, ir := generateAndVerify(t, "aspnet")
+		getTool := findTool(t, ir, shared.MethodGet, "/api/v1/orders/{id}")
+		createTool := findTool(t, ir, shared.MethodPost, "/api/v1/orders")
+
+		tenantArg := "x_tenant_id"
+		for _, b := range getTool.ParamBindings {
+			if b.In == shared.ParamInHeader && strings.EqualFold(b.WireName, "X-Tenant-Id") {
+				tenantArg = b.ArgName
+			}
+		}
+
+		env := []string{"API_BASE_URL=" + apiSrv.URL, ir.Auth[0].EnvVar + "=aspnet-token"}
+		resps := runNestJSStdioCalls(t, outDir, env, []toolCallSpec{
+			{Name: getTool.Name, Args: map[string]any{"id": "550e8400-e29b-41d4-a716-446655440055", tenantArg: "tenant-dotnet"}},
+			{Name: createTool.Name, Args: map[string]any{"body": map[string]any{"customer_email": "dotnet@acme.dev", "status": "Pending", "items": []map[string]any{{"sku": "SKU-1", "quantity": 2}}}}},
+		})
+		if resps[0].Result.IsError || !strings.Contains(resps[0].Result.Content[0].Text, `"550e8400-e29b-41d4-a716-446655440055"`) {
+			t.Fatalf("unexpected aspnet get resp: %+v", resps[0].Result)
+		}
+		if resps[1].Result.IsError || !strings.Contains(resps[1].Result.Content[0].Text, `"dotnet@acme.dev"`) {
+			t.Fatalf("unexpected aspnet create resp: %+v", resps[1].Result)
+		}
+	})
+
+	t.Run("spring streamable http tools/call", func(t *testing.T) {
+		outDir, ir := generateAndVerify(t, "spring")
+		getTool := findTool(t, ir, shared.MethodGet, "/api/v1/products/{id}")
+		createTool := findTool(t, ir, shared.MethodPost, "/api/v1/products")
+
+		tenantArg := "x_tenant_id"
+		for _, b := range getTool.ParamBindings {
+			if b.In == shared.ParamInHeader && strings.EqualFold(b.WireName, "X-Tenant-Id") {
+				tenantArg = b.ArgName
+			}
+		}
+
+		env := []string{"API_BASE_URL=" + apiSrv.URL, ir.Auth[0].EnvVar + "=spring-token"}
+		resps := runNestJSHTTPCalls(t, outDir, env, []toolCallSpec{
+			{Name: getTool.Name, Args: map[string]any{"id": "550e8400-e29b-41d4-a716-446655440077", tenantArg: "tenant-java"}},
+			{Name: createTool.Name, Args: map[string]any{"body": map[string]any{"name": "Mechanical Keyboard", "price": 149.99, "category_code": "ELECTRONICS", "tags": []string{"peripherals"}}}},
+		})
+		if resps[0].Result.IsError || !strings.Contains(resps[0].Result.Content[0].Text, `"550e8400-e29b-41d4-a716-446655440077"`) {
+			t.Fatalf("unexpected spring get resp: %+v", resps[0].Result)
+		}
+		if resps[1].Result.IsError || !strings.Contains(resps[1].Result.Content[0].Text, `"Mechanical Keyboard"`) {
+			t.Fatalf("unexpected spring create resp: %+v", resps[1].Result)
+		}
+	})
+
 	mu.Lock()
 	defer mu.Unlock()
 	if gotExpressAuth != "Bearer express-token" || gotExpressBody["title"] != "Ship Phase 3" {
@@ -498,6 +638,12 @@ func TestIntegration_Offline_Phase3_ToolsCall(t *testing.T) {
 	}
 	if gotStdlibUserID != "u-7" || gotStdlibBody["email"] != "grace@navy.mil" {
 		t.Fatalf("stdlib server assertions failed: id=%q body=%+v", gotStdlibUserID, gotStdlibBody)
+	}
+	if gotAspNetAuth != "Bearer aspnet-token" || gotAspNetTenant != "tenant-dotnet" || gotAspNetBody["customer_email"] != "dotnet@acme.dev" {
+		t.Fatalf("aspnet server assertions failed: auth=%q tenant=%q body=%+v", gotAspNetAuth, gotAspNetTenant, gotAspNetBody)
+	}
+	if gotSpringAuth != "Bearer spring-token" || gotSpringTenant != "tenant-java" || gotSpringBody["name"] != "Mechanical Keyboard" {
+		t.Fatalf("spring server assertions failed: auth=%q tenant=%q body=%+v", gotSpringAuth, gotSpringTenant, gotSpringBody)
 	}
 }
 

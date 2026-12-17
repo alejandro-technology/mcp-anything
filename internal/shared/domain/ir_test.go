@@ -631,6 +631,8 @@ func TestValidate_MultiFrameworkLocalSources(t *testing.T) {
 		{SourceLocal, SpecGoAST, "echo"},
 		{SourceLocal, SpecGoAST, "fiber"},
 		{SourceLocal, SpecGoAST, "chi"},
+		{SourceLocal, SpecCSharpAST, "aspnet"},
+		{SourceLocal, SpecJavaAST, "spring"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.framework, func(t *testing.T) {

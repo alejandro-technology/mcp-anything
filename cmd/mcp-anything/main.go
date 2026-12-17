@@ -21,6 +21,7 @@ import (
 	discoveryapp "github.com/alejandro-technology/mcp-anything/internal/discovery/application"
 	discoverydomain "github.com/alejandro-technology/mcp-anything/internal/discovery/domain"
 	discoveryframeworks "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks"
+	discoveryaspnet "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/aspnet"
 	discoverychi "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/chi"
 	discoveryecho "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/echo"
 	discoveryexpress "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/express"
@@ -29,6 +30,7 @@ import (
 	discoverygin "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/gin"
 	discoveryhono "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/hono"
 	discoverynestjs "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/nestjs"
+	discoveryspring "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/spring"
 	discoverystdlib "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/frameworks/stdlib"
 	discoveryhttp "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/http"
 	discoveryopenapi "github.com/alejandro-technology/mcp-anything/internal/discovery/infrastructure/openapi"
@@ -90,6 +92,8 @@ func newDefaultApp() *cliApp {
 		discoveryfiber.NewAnalyzer(),
 		discoverychi.NewAnalyzer(),
 		discoverystdlib.NewAnalyzer(),
+		discoveryaspnet.NewAnalyzer(),
+		discoveryspring.NewAnalyzer(),
 	)
 	irRepo := curationinfra.NewFSIRRepository()
 	curateUC := curationapp.NewCurateIRUseCase()

@@ -242,7 +242,7 @@ func (h *handlers) handleVersion(_ context.Context, _ *mcp.CallToolRequest, _ ve
 	return nil, versionOutput{
 		Version:             h.version,
 		IRVersion:           shared.IRVersion,
-		SupportedFrameworks: []string{"nestjs", "express", "fastify", "hono", "go-stdlib", "gin", "echo", "fiber", "chi"},
+		SupportedFrameworks: []string{"nestjs", "express", "fastify", "hono", "go-stdlib", "gin", "echo", "fiber", "chi", "aspnet", "spring"},
 		SupportedTransports: []string{"stdio", "http", "both"},
 	}, nil
 }
@@ -254,7 +254,7 @@ func (h *handlers) handleVersion(_ context.Context, _ *mcp.CallToolRequest, _ ve
 type scanInput struct {
 	HTTP     string            `json:"http,omitempty" jsonschema:"Base URL of a live HTTP API for OpenAPI/Swagger auto-discovery"`
 	Spec     string            `json:"spec,omitempty" jsonschema:"Local file path or direct URL to an OpenAPI 3.x or Swagger 2.0 spec (JSON or YAML)"`
-	Local    string            `json:"local,omitempty" jsonschema:"Local directory path of JS/TS (NestJS, Express, Fastify, Hono) or Go (net/http, Gin, Echo, Fiber, Chi) source code"`
+	Local    string            `json:"local,omitempty" jsonschema:"Local directory path of JS/TS (NestJS, Express, Fastify, Hono), Go (net/http, Gin, Echo, Fiber, Chi), C# (ASP.NET Core), or Java (Spring Boot) source code"`
 	Out      string            `json:"out,omitempty" jsonschema:"Output file path for the canonical IR JSON (default: ./mcp-anything.ir.json)"`
 	BaseURL  string            `json:"base_url,omitempty" jsonschema:"Override detected api.baseUrl"`
 	Name     string            `json:"name,omitempty" jsonschema:"Override api.name (normalized to kebab-case)"`
@@ -570,7 +570,7 @@ type generateInput struct {
 	FromIR    string            `json:"from_ir,omitempty" jsonschema:"Path to an existing curated mcp-anything.ir.json file"`
 	HTTP      string            `json:"http,omitempty" jsonschema:"Base URL of a live HTTP API for OpenAPI/Swagger auto-discovery"`
 	Spec      string            `json:"spec,omitempty" jsonschema:"Local file path or direct URL to an OpenAPI/Swagger spec"`
-	Local     string            `json:"local,omitempty" jsonschema:"Local directory path of JS/TS or Go source code"`
+	Local     string            `json:"local,omitempty" jsonschema:"Local directory path of JS/TS, Go, C# (ASP.NET Core), or Java (Spring Boot) source code"`
 	Out       string            `json:"out,omitempty" jsonschema:"Output directory for the generated TypeScript MCP project (default: ./<api-name>-mcp)"`
 	BaseURL   string            `json:"base_url,omitempty" jsonschema:"Override api.baseUrl"`
 	Name      string            `json:"name,omitempty" jsonschema:"Override api.name (kebab-case)"`
@@ -703,7 +703,7 @@ type syncInput struct {
 	IRPath    string            `json:"ir_path,omitempty" jsonschema:"Path to the existing mcp-anything.ir.json (defaults to <out>/mcp-anything.ir.json if out is set)"`
 	HTTP      string            `json:"http,omitempty" jsonschema:"Base URL of a live HTTP API"`
 	Spec      string            `json:"spec,omitempty" jsonschema:"Local file path or direct URL to an OpenAPI/Swagger spec"`
-	Local     string            `json:"local,omitempty" jsonschema:"Local directory path of JS/TS or Go source code"`
+	Local     string            `json:"local,omitempty" jsonschema:"Local directory path of JS/TS, Go, C# (ASP.NET Core), or Java (Spring Boot) source code"`
 	Out       string            `json:"out,omitempty" jsonschema:"Optional generated MCP project directory to regenerate after updating the IR"`
 	Transport string            `json:"transport,omitempty" jsonschema:"Transport mode when regenerating: stdio, http, or both (default: both)"`
 	BaseURL   string            `json:"base_url,omitempty" jsonschema:"Override detected api.baseUrl"`

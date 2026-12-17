@@ -21,7 +21,7 @@ Use this skill whenever the user wants to expose an existing HTTP API as an MCP 
 | :--- | :--- | :--- |
 | `--http <url>` | The API is reachable and may expose OpenAPI/Swagger (JSON, YAML, Swagger UI, Redoc, or Scalar). | Auto-discovers the spec. Pass `--header "Authorization: Bearer ..."` only when discovery itself needs auth; prefer an env var read by your shell, never commit the value. |
 | `--spec <file>` | You have a local OpenAPI 3.x or Swagger 2.0 file (JSON or YAML). | Use `--base-url <url>` when the spec has no usable `servers`/`host` value. |
-| `--local <dir>` | You only have source code and no spec. | Supports static AST analysis for **JS/TS** (`nestjs`, `express`, `fastify`, `hono`) and **Go** (`go-stdlib`, `gin`, `echo`, `fiber`, `chi`); supply `--base-url` for the runtime API. |
+| `--local <dir>` | You only have source code and no spec. | Supports static AST analysis for **JS/TS** (`nestjs`, `express`, `fastify`, `hono`), **Go** (`go-stdlib`, `gin`, `echo`, `fiber`, `chi`), **C#** (`aspnet`), and **Java** (`spring`); supply `--base-url` for the runtime API. |
 
 ## Using the `mcp-anything` MCP server (preferred when connected)
 
