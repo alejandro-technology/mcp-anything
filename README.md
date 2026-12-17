@@ -60,7 +60,7 @@ Not a 3,000-line `index.ts`. Every server is split into feature modules (`domain
 
 ### 3. 🤖 Built for agents to drive — and to evolve
 
-Deterministic `--json` output, a canonical IR (`mcp-anything.ir.json`) and an [official Agent Skill](skills/mcp-anything/SKILL.md): your coding agent scans the API, rewrites tool descriptions and the server-wide `instructions`, and regenerates. When the API changes, `mcp-anything sync` merges new routes **without losing curated text**. No LLM API key required.
+Deterministic `--json` output, a built-in **official MCP server** (`mcp-anything mcp` over `stdio` or Streamable HTTP), a canonical IR (`mcp-anything.ir.json`), and an [official Agent Skill](skills/mcp-anything/SKILL.md): your coding agent scans the API, curates tool descriptions and server-wide `instructions`, and regenerates. When the API changes, `mcp-anything sync` merges new routes **without losing curated text**. No LLM API key required.
 
 ---
 
@@ -268,6 +268,7 @@ my-api-mcp/
 | `mcp-anything scan` | Discover and persist the canonical IR (`mcp-anything.ir.json`) for inspection or agent curation. |
 | `mcp-anything sync` | Re-scan an evolving API and merge updates into an existing `--ir` while preserving curated fields (optionally regenerating `--out`). |
 | `mcp-anything verify <dir>` | Run `tsc --noEmit`, `tsc`, and real MCP `initialize` + `tools/list` handshakes over `stdio` and Streamable HTTP. |
+| `mcp-anything mcp` | Start the built-in official MCP server (`stdio` or Streamable HTTP) exposing `scan_api`, `inspect_ir`, `curate_ir`, `generate_mcp`, `sync_api`, `verify_mcp`, and `version`. |
 | `mcp-anything version` | Print CLI and IR schema versions. |
 
 | Flag | Description | Default |

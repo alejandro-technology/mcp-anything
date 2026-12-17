@@ -10,8 +10,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	curationapp "github.com/alejandro-technology/mcp-anything/internal/curation/application"
 	curationdomain "github.com/alejandro-technology/mcp-anything/internal/curation/domain"
 	curationinfra "github.com/alejandro-technology/mcp-anything/internal/curation/infrastructure"
@@ -33,6 +36,7 @@ import (
 	gendomain "github.com/alejandro-technology/mcp-anything/internal/generation/domain"
 	geninfra "github.com/alejandro-technology/mcp-anything/internal/generation/infrastructure"
 	gents "github.com/alejandro-technology/mcp-anything/internal/generation/infrastructure/typescript"
+	"github.com/alejandro-technology/mcp-anything/internal/mcpserver"
 	shared "github.com/alejandro-technology/mcp-anything/internal/shared/domain"
 	verifyapp "github.com/alejandro-technology/mcp-anything/internal/verification/application"
 	verifydomain "github.com/alejandro-technology/mcp-anything/internal/verification/domain"
@@ -134,6 +138,8 @@ func run(ctx context.Context, app *cliApp, args []string, stdout, stderr io.Writ
 		return app.runGenerate(ctx, args[1:], stdout, stderr)
 	case "verify":
 		return app.runVerify(ctx, args[1:], stdout, stderr)
+	case "mcp":
+		return app.runMCP(ctx, args[1:], stdout, stderr)
 	case "help", "--help", "-h":
 		usage(stdout)
 		return exitOK
@@ -790,6 +796,97 @@ func formatDiffList(items []string) string {
 }
 
 // ---------------------------------------------------------------------------
+// mcp
+// ---------------------------------------------------------------------------
+
+func (a *cliApp) runMCP(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	defaults := mcpserver.DefaultServeOptions()
+	if envTransport := strings.TrimSpace(os.Getenv("MCP_TRANSPORT")); envTransport != "" {
+		defaults.Transport = mcpserver.TransportMode(strings.ToLower(envTransport))
+	}
+	if envHost := strings.TrimSpace(os.Getenv("MCP_HOST")); envHost != "" {
+		defaults.Host = envHost
+	}
+	if envPort := strings.TrimSpace(os.Getenv("MCP_PORT")); envPort != "" {
+		if p, err := strconv.Atoi(envPort); err == nil && p >= 0 && p <= 65535 {
+			defaults.Port = p
+		}
+	}
+	if envPath := strings.TrimSpace(os.Getenv("MCP_PATH")); envPath != "" {
+		defaults.Path = envPath
+	}
+
+	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+
+	transport := fs.String("transport", string(defaults.Transport), "Transporte MCP: stdio | http (env: MCP_TRANSPORT, default: stdio)")
+	host := fs.String("host", defaults.Host, "Host de escucha para transporte http (env: MCP_HOST, default: 127.0.0.1)")
+	port := fs.Int("port", defaults.Port, "Puerto de escucha para transporte http; 0 elige puerto efímero (env: MCP_PORT, default: 3001)")
+	endpointPath := fs.String("path", defaults.Path, "Ruta del endpoint Streamable HTTP (env: MCP_PATH, default: /mcp)")
+
+	reordered := reorderFlagsFirst(args, map[string]bool{
+		"transport": true, "host": true, "port": true, "path": true,
+	})
+	if err := fs.Parse(reordered); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			mcpUsage(stdout)
+			return exitOK
+		}
+		e := shared.WrapErr(shared.KindInvalidInput, "cli.mcp", err, "flags inválidos")
+		writeError("mcp", e, false, stdout, stderr)
+		return exitCodeFor(e)
+	}
+	if fs.NArg() > 0 {
+		e := shared.NewErr(shared.KindInvalidInput, "cli.mcp", "argumentos posicionales inesperados: %s", strings.Join(fs.Args(), " "))
+		writeError("mcp", e, false, stdout, stderr)
+		return exitCodeFor(e)
+	}
+
+	mode := mcpserver.TransportMode(strings.ToLower(strings.TrimSpace(*transport)))
+	if !mode.Valid() {
+		e := shared.NewErr(shared.KindInvalidInput, "cli.mcp", "transporte %q inválido (valores: stdio | http)", *transport)
+		writeError("mcp", e, false, stdout, stderr)
+		return exitCodeFor(e)
+	}
+	if *port < 0 || *port > 65535 {
+		e := shared.NewErr(shared.KindInvalidInput, "cli.mcp", "puerto %d inválido (rango 0..65535)", *port)
+		writeError("mcp", e, false, stdout, stderr)
+		return exitCodeFor(e)
+	}
+
+	server := mcpserver.NewServer(mcpserver.Dependencies{
+		Version:       version,
+		DiscoverHTTP:  a.discoverHTTP,
+		ParseSpec:     a.parseSpec,
+		AnalyzeLocal:  a.analyzeLocal,
+		CurateIR:      a.curateIR,
+		SyncIR:        a.syncIR,
+		LoadIR:        a.loadIR,
+		SaveIR:        a.saveIR,
+		Generator:     a.generator,
+		NewWriter:     a.newWriter,
+		VerifyProject: a.verifyProject,
+	})
+
+	runCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	opts := mcpserver.ServeOptions{
+		Transport: mode,
+		Host:      *host,
+		Port:      *port,
+		Path:      *endpointPath,
+		Version:   version,
+	}
+	if err := mcpserver.Serve(runCtx, server, opts, stderr); err != nil && !errors.Is(err, context.Canceled) {
+		e := shared.WrapErr(shared.KindIO, "cli.mcp", err, "error ejecutando servidor MCP")
+		writeError("mcp", e, false, stdout, stderr)
+		return exitCodeFor(e)
+	}
+	return exitOK
+}
+
+// ---------------------------------------------------------------------------
 // Helpers compartidos
 // ---------------------------------------------------------------------------
 
@@ -974,6 +1071,7 @@ Comandos:
   scan       Escanea una fuente y guarda el IR canónico (mcp-anything.ir.json)
   sync       Actualiza un IR existente preservando curaciones (y opcionalmente re-genera)
   verify     Verifica un proyecto MCP generado (tsc --noEmit + handshake stdio/HTTP)
+  mcp        Inicia el servidor MCP oficial de mcp-anything (stdio o Streamable HTTP)
   version    Muestra la versión de la CLI y del IR
 
 Usa "mcp-anything <comando> --help" para ver los flags de cada comando.
@@ -1050,5 +1148,20 @@ Flags:
   --header "K: V"      Header HTTP adicional durante --http / --spec remoto
   --dry-run            Calcula y reporta el diff sin escribir en disco
   --json               Emite salida estructurada JSON en stdout
+`)
+}
+
+func mcpUsage(w io.Writer) {
+	fmt.Fprint(w, `Uso: mcp-anything mcp [flags]
+
+Inicia el servidor MCP oficial de mcp-anything (SDK oficial de Go) para exponer
+scan_api, inspect_ir, curate_ir, generate_mcp, sync_api, verify_mcp y version
+a agentes de IA sobre stdio o Streamable HTTP.
+
+Flags:
+  --transport <modo>   Transporte MCP: stdio | http (env: MCP_TRANSPORT, default: stdio)
+  --host <host>        Host de escucha para transporte http (env: MCP_HOST, default: 127.0.0.1)
+  --port <puerto>      Puerto para transporte http; 0 elige puerto efímero (env: MCP_PORT, default: 3001)
+  --path <ruta>        Ruta del endpoint Streamable HTTP (env: MCP_PATH, default: /mcp)
 `)
 }

@@ -6,7 +6,7 @@ Guía operativa para agentes de IA y contribuidores en `github.com/alejandro-tec
 
 ## 1. Contexto
 
-- **Qué es:** CLI determinista en Go (*Agent-First*, sin API keys de LLM) que genera servidores MCP en TypeScript con Clean Architecture modular desde `--http <url>`, `--spec <file|url>`, `--local <dir>` o `--from-ir <ir.json>`. Comandos: `scan`, `generate`, `sync`, `verify`, `version`.
+- **Qué es:** CLI determinista en Go (*Agent-First*, sin API keys de LLM) que genera servidores MCP en TypeScript con Clean Architecture modular desde `--http <url>`, `--spec <file|url>`, `--local <dir>` o `--from-ir <ir.json>`. Comandos: `scan`, `generate`, `sync`, `verify`, `mcp`, `version`.
 - **Estado:** Fases 0–3 completas (v1) según `../PLAN.md` y `README.md`.
 - **Fuentes de diseño (no rehacer la arquitectura):**
   - `../PLAN.md` — fases y decisiones cerradas.
@@ -18,9 +18,9 @@ Guía operativa para agentes de IA y contribuidores en `github.com/alejandro-tec
 
 ## 2. Arquitectura CLI Go (`cmd/`, `internal/`)
 
-- Módulos: `internal/{discovery,curation,generation,verification}/{domain,application,infrastructure}` + `internal/shared/domain`.
-- Regla de dependencias: `domain/` solo stdlib e `internal/shared/domain`; `application/` solo puertos de `domain/` y `shared/domain`; `infrastructure/` implementa adaptadores.
-- **Dependencias externas:** solo stdlib + `gopkg.in/yaml.v3`. No añadir más a `go.mod`.
+- Módulos: `internal/{discovery,curation,generation,verification}/{domain,application,infrastructure}` + `internal/shared/domain` + `internal/mcpserver` (servidor MCP oficial sobre `github.com/modelcontextprotocol/go-sdk/mcp`).
+- Regla de dependencias: `domain/` solo stdlib e `internal/shared/domain`; `application/` solo puertos de `domain/` y `shared/domain`; `infrastructure/` implementa adaptadores; `internal/mcpserver/` actúa como adaptador de entrada sobre los casos de uso.
+- **Dependencias externas:** stdlib + `gopkg.in/yaml.v3` + `github.com/modelcontextprotocol/go-sdk` (SDK oficial de MCP en Go para `mcp-anything mcp`). No añadir dependencias innecesarias a `go.mod`.
 - **Composition root:** `cmd/mcp-anything/main.go` (`newDefaultApp`, `run`). Ahí se registran adaptadores y se definen los códigos de salida deterministas 0–7 (`exitOK`…`exitVerification`).
 - **`--local` v1:** JS/TS `nestjs`, `express`, `fastify`, `hono`; Go `go-stdlib`, `gin`, `echo`, `fiber`, `chi`. Analizadores en `internal/discovery/infrastructure/frameworks/<fw>/` sobre helpers compartidos `jscommon/` y `gocommon/`.
 - **Orden del registry es crítico** (`newDefaultApp`): `nestjs` antes de `fastify`/`hono`/`express`; `gin`/`echo`/`fiber`/`chi` antes de `stdlib` (fallback `net/http`). Nuevo framework = puerto `FrameworkAnalyzer`, paquete propio, fixture en `testdata/<framework>/` y registro en `main.go`.

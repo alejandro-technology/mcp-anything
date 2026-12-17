@@ -279,3 +279,42 @@ func TestCLI_VerifyReordersFlagsAfterPositionalDir(t *testing.T) {
 		t.Fatalf("unexpected verify payload: %+v", payload)
 	}
 }
+
+func TestCLI_MCPFlagsAndHelp(t *testing.T) {
+	app := newDefaultApp()
+
+	t.Run("help", func(t *testing.T) {
+		var out, errBuf bytes.Buffer
+		code := run(context.Background(), app, []string{"mcp", "--help"}, &out, &errBuf)
+		if code != exitOK {
+			t.Fatalf("mcp --help: code=%d stderr=%s", code, errBuf.String())
+		}
+		if !strings.Contains(out.String(), "mcp-anything mcp") || !strings.Contains(out.String(), "--transport") {
+			t.Fatalf("unexpected mcp help output: %s", out.String())
+		}
+	})
+
+	t.Run("invalid transport", func(t *testing.T) {
+		var out, errBuf bytes.Buffer
+		code := run(context.Background(), app, []string{"mcp", "--transport", "websocket"}, &out, &errBuf)
+		if code != exitInvalidInput {
+			t.Fatalf("expected exitInvalidInput (%d), got %d", exitInvalidInput, code)
+		}
+	})
+
+	t.Run("invalid port", func(t *testing.T) {
+		var out, errBuf bytes.Buffer
+		code := run(context.Background(), app, []string{"mcp", "--transport", "http", "--port", "70000"}, &out, &errBuf)
+		if code != exitInvalidInput {
+			t.Fatalf("expected exitInvalidInput (%d), got %d", exitInvalidInput, code)
+		}
+	})
+
+	t.Run("unexpected positional", func(t *testing.T) {
+		var out, errBuf bytes.Buffer
+		code := run(context.Background(), app, []string{"mcp", "extra"}, &out, &errBuf)
+		if code != exitInvalidInput {
+			t.Fatalf("expected exitInvalidInput (%d), got %d", exitInvalidInput, code)
+		}
+	})
+}

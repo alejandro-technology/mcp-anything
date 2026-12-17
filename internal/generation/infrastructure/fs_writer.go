@@ -3,7 +3,6 @@ package infrastructure
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -168,7 +167,7 @@ func ensureInside(realRoot, dir string) error {
 		return shared.WrapErr(shared.KindIO, "generation.fs_writer", err, "no se pudo resolver %q", dir)
 	}
 	if !within(realRoot, resolved) {
-		return shared.NewErr(shared.KindIO, "generation.fs_writer", fmt.Sprintf("%q escapa de outDir mediante symlinks", dir))
+		return shared.NewErr(shared.KindIO, "generation.fs_writer", "%q escapa de outDir mediante symlinks", dir)
 	}
 	return nil
 }

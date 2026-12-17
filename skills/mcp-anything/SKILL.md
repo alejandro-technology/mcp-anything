@@ -1,11 +1,15 @@
 ---
 name: mcp-anything
-description: Use this skill when turning an HTTP API, an OpenAPI/Swagger JSON or YAML spec, or local JS/TS (NestJS, Express, Fastify, Hono) or Go (net/http, Gin, Echo, Fiber, Chi) source code into a production-ready TypeScript MCP server with the mcp-anything CLI. Covers choosing --http, --spec, or --local; running the Agent-First scan -> curate IR -> generate --from-ir -> verify workflow with --json; incremental sync with mcp-anything sync; enriching tool descriptions and global api.instructions; filtering routes with --read-only, --include, and --exclude; and connecting clients over stdio or Streamable HTTP.
+description: Use this skill when turning an HTTP API, an OpenAPI/Swagger JSON or YAML spec, or local JS/TS (NestJS, Express, Fastify, Hono) or Go (net/http, Gin, Echo, Fiber, Chi) source code into a production-ready TypeScript MCP server with mcp-anything — either via its built-in official MCP server (`mcp-anything mcp` tools: scan_api, inspect_ir, curate_ir, generate_mcp, sync_api, verify_mcp, version) or via the CLI with `--json`. Covers choosing --http, --spec, or --local; running the Agent-First scan -> inspect/curate IR -> generate -> verify workflow; incremental sync; enriching tool descriptions and global api.instructions; filtering routes with --read-only, --include, and --exclude; and connecting clients over stdio or Streamable HTTP.
 ---
 
 # mcp-anything
 
-`mcp-anything` is a deterministic, Agent-First Go CLI that generates TypeScript MCP servers with modular Clean Architecture from an API source. The CLI never calls an LLM and never requires API keys. It emits a canonical Intermediate Representation (`mcp-anything.ir.json`, IR v1.0) that you curate in a separate step, then generates and verifies the server.
+`mcp-anything` is a deterministic, Agent-First Go tool that generates TypeScript MCP servers with modular Clean Architecture from an API source. It never calls an LLM and never requires API keys. It emits a canonical Intermediate Representation (`mcp-anything.ir.json`, IR v1.0) that you curate in a separate step, then generates and verifies the server.
+
+`mcp-anything` can be driven in two complementary ways:
+1. **Built-in MCP server (`mcp-anything mcp`, preferred when connected):** Exposes typed MCP tools (`scan_api`, `inspect_ir`, `curate_ir`, `generate_mcp`, `sync_api`, `verify_mcp`, `version`) built with the official Go MCP SDK (`stdio` and Streamable HTTP) and sends workflow guidance in `initialize.instructions`.
+2. **CLI with `--json`:** Deterministic shell commands (`scan`, `generate`, `sync`, `verify`, `version`) with structured JSON output and deterministic exit codes.
 
 ## When to use this skill
 
@@ -19,7 +23,45 @@ Use this skill whenever the user wants to expose an existing HTTP API as an MCP 
 | `--spec <file>` | You have a local OpenAPI 3.x or Swagger 2.0 file (JSON or YAML). | Use `--base-url <url>` when the spec has no usable `servers`/`host` value. |
 | `--local <dir>` | You only have source code and no spec. | Supports static AST analysis for **JS/TS** (`nestjs`, `express`, `fastify`, `hono`) and **Go** (`go-stdlib`, `gin`, `echo`, `fiber`, `chi`); supply `--base-url` for the runtime API. |
 
-## Agent-First workflow (always use `--json`)
+## Using the `mcp-anything` MCP server (preferred when connected)
+
+If the `mcp-anything` MCP server is connected in your client, prefer its tools over shelling out — they invoke the same Go use cases in-process, return structured JSON, and validate IR edits strictly on save:
+
+| MCP Tool | Purpose |
+| :--- | :--- |
+| `scan_api` | Scan `http`, `spec`, or `local` into `mcp-anything.ir.json` (supports `read_only`, `include`, `exclude`, `headers`). |
+| `inspect_ir` | Load and validate `mcp-anything.ir.json`; pass `only_synthesized: true` to focus on tools that need curation. |
+| `curate_ir` | Deterministic IR patching tool: applies the curated `api` metadata/`instructions`, tool descriptions/annotations, and `auth_env_vars` **authored by the agent** into `mcp-anything.ir.json`, marks them `"curated"`, and validates IR v1.0 (never calls an LLM). |
+| `generate_mcp` | Generate the TypeScript MCP server from `from_ir` (or directly from `http`/`spec`/`local`) with `transport: "both" \| "stdio" \| "http"`. |
+| `sync_api` | Re-scan an evolved API into an existing IR while preserving curated fields (`dry_run: true` to preview diff, `out` to regenerate). |
+| `verify_mcp` | Run `npm install` (unless `skip_install`), `tsc --noEmit`, build, and real `stdio`/HTTP MCP handshakes. |
+| `version` | Inspect `mcp-anything` version, IR contract version, and supported frameworks/transports. |
+
+Recommended MCP tool sequence: `scan_api` → `inspect_ir(only_synthesized=true)` → `curate_ir` → `generate_mcp(from_ir=...)` → `verify_mcp`. For API updates, run `sync_api(dry_run=true)` → `sync_api` → curate any newly added tools with `curate_ir` → `verify_mcp`.
+
+### Configure the `mcp-anything` MCP server
+
+Over `stdio` (e.g. `mcp_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "mcp-anything": {
+      "command": "mcp-anything",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Or over Streamable HTTP (endpoint `/mcp`, health check `/health`):
+
+```bash
+mcp-anything mcp --transport http --host 127.0.0.1 --port 3001
+# Also configurable via MCP_TRANSPORT=http MCP_HOST=127.0.0.1 MCP_PORT=3001 MCP_PATH=/mcp
+```
+
+## Agent-First CLI workflow (always use `--json`)
 
 Use the 2-step workflow when you need to improve descriptions, metadata, or instructions. Pass `--json` to every command so you can parse structured output, diagnostics, and deterministic exit codes.
 
@@ -44,7 +86,7 @@ Read the JSON result and its diagnostics before editing. Fix discovery problems 
 
 ### 2. Curate the IR, then generate and verify
 
-Edit `mcp-anything.ir.json` conservatively. The IR codec rejects unknown fields and invalid v1.0 values, so preserve the existing structure and every valid HTTP binding/schema. Never invent endpoints that are not in the source.
+You (the agent) decide and author the improved descriptions, MCP annotations, and global `api.instructions`. To persist those edits safely into `mcp-anything.ir.json`, prefer the deterministic `curate_ir` MCP tool when the `mcp-anything` MCP server is connected (it applies your exact patch, sets `"curated"`, and validates IR v1.0—it never calls an LLM itself), or edit `mcp-anything.ir.json` conservatively by hand. The IR codec rejects unknown fields and invalid v1.0 values, so preserve the existing structure and every valid HTTP binding/schema. Never invent endpoints that are not in the source.
 
 ```bash
 mcp-anything generate --from-ir ./mcp-anything.ir.json \
